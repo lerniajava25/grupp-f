@@ -63,7 +63,8 @@ All production code is written test-first:
 3. **Refactor:** clean up code and tests while keeping everything green.
 4. Repeat in small steps. Commit at green.
 
-Run backend tests: `./mvnw verify` (from the repo root)
+Run everything CI runs: `./mvnw verify` (from the repo root). This runs the tests plus all quality
+gates (see §7). Fix formatting with `./mvnw spotless:apply`.
 
 ### The test rule (non-negotiable)
 
@@ -75,6 +76,10 @@ Run backend tests: `./mvnw verify` (from the repo root)
   State in the PR which tests changed and which requirement change justifies it.
 - Adding *new* tests is always welcome.
 - If a test seems wrong, stop and ask a human. Don't "fix" it yourself.
+- Enforced by the `test-guard` check: a PR that modifies, moves or deletes existing test files fails
+  unless a human adds the label **`tests-change-approved`**. Agents never add that label themselves.
+- Architecture rules are tests too (`backend/src/test/java/se/kommunfix/architecture/`): new rules
+  are written test-first, and existing rules follow the same test rule.
 
 ## 4. Security & privacy
 
@@ -104,13 +109,62 @@ An agent must **stop and ask** before:
   handling, `garage.toml`).
 - Changing, deleting or skipping **tests** (see §3).
 
-When approval is needed: explain what and why in the PR description and wait.
+When approval is needed: explain what and why in the PR description and wait. Approval is given
+by a human in the PR (an approving review or comment; for test changes the `tests-change-approved`
+label). Weakening a quality gate (see §7) always needs approval.
 
 ## 6. Conventions
 
-- Branches, commits and reviews: see `CONTRIBUTING.md` (`feature/`, `fix/`, `chore/`, Conventional
-  Commits, review required, never push to `main`).
+- Branches, commits and merging: see `CONTRIBUTING.md` (`feature/`, `fix/`, `chore/`, Conventional
+  Commits, merge when all required checks pass, never push to `main`).
 - Java package root: `se.kommunfix`, organised by feature (e.g. `se.kommunfix.health`,
   `se.kommunfix.report`) rather than by layer.
-- Formatting follows `.editorconfig`.
+- Formatting: google-java-format (AOSP style), enforced by Spotless; `.editorconfig` for the rest.
 - Keep PRs small and focused; fill in the PR template checklist.
+
+## 7. Quality gates and merging
+
+**CI is the merge gate.** A PR to `main` is merged when **all required checks pass**. There is no
+general required human review, which is exactly why the checks are strict.
+
+| Required check | Workflow | What it enforces |
+|----------------|----------|------------------|
+| `ci` | `ci.yml` | `./mvnw verify` from the root: tests, ArchUnit rules, Spotless (google-java-format), SpotBugs (Max effort, Medium threshold), JaCoCo ≥ 80% line coverage |
+| `frontend` | `ci.yml` | `npm ci` + lint/test/build once `frontend/package.json` exists (no-op until then) |
+| `codeql` | `codeql.yml` | CodeQL Java analysis (`security-and-quality`); fails on any error/warning finding |
+| `gitleaks` | `gitleaks.yml` | No secrets anywhere in the git history |
+| `test-guard` | `test-guard.yml` | No existing test modified/moved/deleted without the `tests-change-approved` label |
+
+Architecture rules (ArchUnit, run by `ci`):
+
+- Controllers must not access repositories directly; they go through services.
+- Only `se.kommunfix.ai` may depend on Spring AI (`org.springframework.ai..`).
+- No dependency cycles between service packages (`se.kommunfix.<service>`).
+
+### Never weaken or skip checks to get green
+
+If a check fails, **fix the code**. Never, to get a green build:
+
+- skip, disable or remove a check, job, plugin, rule or test (`-DskipTests`, `-Dspotless.check.skip`,
+  `-Dspotbugs.skip`, `-Djacoco.skip`, `continue-on-error`, `if: false`, `@Disabled`, …);
+- lower a threshold (coverage minimum, SpotBugs threshold/effort, CodeQL query suite);
+- add exclusions (`spotbugs-exclude.xml`, JaCoCo excludes, gitleaks allowlists, ArchUnit
+  `ignoreDependency`, `@SuppressFBWarnings`, `// codeql[...]`), or
+- rename a required job (that silently removes it from branch protection).
+
+Changing a gate is a CI/security change: it needs explicit human approval with a written reason in
+the PR (§5).
+
+### Ownership areas
+
+Changes in **another member's area need that member's approval** in the PR (an approving review),
+even when all checks are green.
+
+| Area (role) | Owns |
+|-------------|------|
+| Backend / business logic | `se.kommunfix.user`, `.cases`, `.municipality`, `.notification`, `.health`, DB schema/migrations |
+| Frontend / GeoData | `frontend/`, `se.kommunfix.geo`, municipality boundary data |
+| AI / integration / CI/CD | `se.kommunfix.ai`, `.metadata`, `.storage`, `.github/`, build config (`pom.xml`, quality gates), `docker-compose.yml`, `infra/` |
+
+Shared files (`README.md`, `AGENTS.md`, `CONTRIBUTING.md`) and cross-cutting changes need approval
+from every affected area's owner.
