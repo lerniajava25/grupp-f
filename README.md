@@ -150,7 +150,8 @@ Stop services with `docker compose down` (add `-v` to wipe all local data).
 Run from the repository root:
 
 ```bash
-./mvnw verify                          # build + all tests (same as CI)
+./mvnw verify                          # build, tests + all quality gates (same as CI)
+./mvnw spotless:apply                  # fix formatting
 ./mvnw -pl backend spring-boot:run     # run the backend
 curl http://localhost:8080/api/health  # → {"status":"ok"}
 ```
@@ -173,4 +174,7 @@ docker-compose.yml  PostGIS + Garage for local development
 - **[AGENTS.md](AGENTS.md):** architecture, TDD (Red → Green → Refactor), the test rule, security/GDPR
   and what needs human approval. Applies to humans and AI agents.
 - **[CONTRIBUTING.md](CONTRIBUTING.md):** branches (`feature/`, `fix/`, `chore/`), Conventional
-  Commits, required review.
+  Commits, merging.
+- **CI is the merge gate:** a PR merges when all required checks pass (`ci`, `frontend`, `codeql`,
+  `gitleaks`, `test-guard`). Changes in another member's area need their approval, and checks are
+  never weakened or skipped to get green.

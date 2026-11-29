@@ -35,13 +35,23 @@ Breaking changes: add `!` after the type (`feat!: …`) and explain in the body.
 1. `git switch main && git pull`
 2. `git switch -c feature/<topic>`
 3. Work test-first (Red → Green → Refactor). Commit at green.
-4. `./mvnw verify` (from the repo root) must pass locally.
+4. `./mvnw verify` (from the repo root) must pass locally. It runs the same tests and quality gates
+   as CI. Fix formatting with `./mvnw spotless:apply`.
 5. Push and open a pull request to `main`. Fill in the PR template checklist.
-6. **At least one approving review from another team member is required** before merging, and CI
-   must be green. Authors don't merge their own unreviewed PRs.
-7. Prefer squash-merge; delete the branch afterwards.
+6. **Merge when all required checks pass:** `ci`, `frontend`, `codeql`, `gitleaks`, `test-guard`
+   (details in [AGENTS.md §7](AGENTS.md#7-quality-gates-and-merging)). CI is the merge gate, so no
+   general review is required.
+7. **Exception: changes in another member's area need that member's approval** (an approving review
+   on the PR). See the ownership areas in [AGENTS.md §7](AGENTS.md#ownership-areas).
+8. **Never weaken or skip checks to get green:** no skipping, disabling, lowering thresholds, adding
+   exclusions or renaming required jobs. Fix the code instead. Changing a gate needs explicit human
+   approval with a reason in the PR.
+9. Prefer squash-merge; delete the branch afterwards.
 
 ## Things that need explicit approval
 
-Dependencies, database schema, CI, security configuration and any change to existing tests need
-explicit human approval in the PR. See [AGENTS.md §5](AGENTS.md#5-changes-that-require-explicit-human-approval).
+Dependencies, database schema, CI (including quality-gate settings), security configuration and
+any change to existing tests need explicit human approval in the PR. For test changes, a human adds
+the label `tests-change-approved`; otherwise the `test-guard` check fails.
+Dependabot opens weekly update PRs for Maven and GitHub Actions; merging one is the human approval
+for that dependency change. See [AGENTS.md §5](AGENTS.md#5-changes-that-require-explicit-human-approval).
