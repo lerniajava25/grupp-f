@@ -1,0 +1,65 @@
+name: test-guard
+
+# pull_request_target runs this workflow as defined on the BASE branch, so a PR cannot weaken the
+# guard by editing it. SECURITY: this job must never check out or execute code from the PR. It only
+# fetches the PR's commits and runs `git diff` on them.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test-guard:
+    # Stable job name: used as a required status check. Do not rename.
+    name: test-guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch PR commits (data only, never executed)
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: git fetch --no-tags origin "+refs/pull/${PR_NUMBER}/head:refs/remotes/pr/head"
+
+      - name: Fail if existing tests are modified or deleted
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'tests-change-approved') }}
+        run: |
+          set -euo pipefail
+          # Test files: Java/Maven tests and common frontend test locations/naming.
+          pattern='(^|/)src/test/|(^|/)__tests__/|\.(test|spec)\.[cm]?[jt]sx?$|^frontend/(.*/)?(tests?|e2e)/'
+
+          merge_base=$(git merge-base "$BASE_SHA" "$HEAD_SHA")
+          # M=modified, D=deleted, T=type change, R=renamed/moved (old path counts as changed).
+          # Added files (A) are always allowed: new tests are welcome.
+          changed=$(git diff --name-status --find-renames "$merge_base" "$HEAD_SHA" \
+            | awk -F'\t' '$1 ~ /^(M|D|T|R)/ { print $2 }' \
+            | grep -E "$pattern" || true)
+
+          if [ -z "$changed" ]; then
+            echo "OK: no existing test files were modified or deleted."
+            exit 0
+          fi
+
+          echo "Existing test files modified, deleted or moved in this PR:"
+          echo "$changed" | sed 's/^/  - /'
+
+          if [ "$APPROVED" = "true" ]; then
+            echo "Label 'tests-change-approved' present: allowed (requirement change approved by a human)."
+            exit 0
+          fi
+
+          echo "::error::Existing tests were changed. Change the production code instead (AGENTS.md). If a requirement really changed, a human must add the label 'tests-change-approved'."
+          exit 1
