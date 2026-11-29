@@ -18,4 +18,18 @@
     <modules>
         <module>backend</module>
     </modules>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <!-- Declared here only so `./mvnw spotless:apply` resolves from the repo root.
+                     Configuration lives in each module (backend/pom.xml). -->
+                <plugin>
+                    <groupId>com.diffplug.spotless</groupId>
+                    <artifactId>spotless-maven-plugin</artifactId>
+                    <version>3.12.0</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
 </project>
