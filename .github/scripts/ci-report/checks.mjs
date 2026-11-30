@@ -27,8 +27,7 @@ export function overallState(checks) {
   return "success";
 }
 
-/** One sticky comment: created on the first failure, then only updated. */
+/** Every PR gets exactly one sticky comment: created on the first run, then only updated. */
 export function decideAction(overall, hasExisting) {
-  if (hasExisting) return "update";
-  return overall === "failure" ? "create" : "none";
+  return hasExisting ? "update" : "create";
 }
