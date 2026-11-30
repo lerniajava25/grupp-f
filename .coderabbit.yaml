@@ -4,5 +4,7 @@
 # Automatic reviews are disabled: CI is this repo's merge gate (see AGENTS.md §7).
 # A review can still be requested by hand on any PR with `@coderabbitai review`.
 reviews:
+  # Don't post a status comment when a review is skipped.
+  review_status: false
   auto_review:
     enabled: false
