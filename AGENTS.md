@@ -14,7 +14,7 @@ by email (or to a simulated recipient) and saved with history. Full description:
 ## 2. Architecture overview
 
 ```
- Browser ──HTTPS──▶  frontend/  (stack chosen by the frontend owner, not decided yet)
+ Browser ──HTTPS──▶  frontend/  (React + Vite + TypeScript, chosen by the frontend owner)
                           │  calls /api/...  (no secrets in the frontend)
                           ▼
                      backend/   Spring Boot 3, Java 25, package se.kommunfix
@@ -45,11 +45,11 @@ arrive.
 | Part | Where | Notes |
 |------|-------|-------|
 | Backend API | `backend/` | Spring Boot 3.5, Java 25. Built via the root `pom.xml` aggregator and root Maven wrapper. Deps today: web, validation, actuator. |
-| Frontend | `frontend/` | Empty on purpose. The frontend owner picks the stack. Do not scaffold one. |
+| Frontend | `frontend/` | React + Vite + TypeScript (chosen by the frontend owner). Tests: Vitest + Testing Library (`npm test`). |
 | Database | `docker-compose.yml` → `db` | `postgis/postgis`. Schema/migrations not decided yet. |
 | Object storage | `docker-compose.yml` → `garage` | Garage S3. Setup: `infra/garage/README.md`. |
 | AI analysis | n/a | Spring AI planned; provider undecided (should be free). Adding Spring AI is a dependency change → needs approval. Config via `AI_*` env vars. |
-| CI | `.github/workflows/ci.yml` | `./mvnw verify` from the repo root; frontend job only once `frontend/package.json` exists. |
+| CI | `.github/workflows/ci.yml` | `./mvnw verify` from the repo root; frontend job always runs lint, test and build. |
 
 Current state: **foundation only**. The only endpoint is `GET /api/health` → `{"status":"ok"}`.
 
@@ -129,9 +129,9 @@ general required human review, which is exactly why the checks are strict.
 
 | Required check | Workflow | What it enforces |
 |----------------|----------|------------------|
-| `ci` | `ci.yml` | `./mvnw verify` from the root: tests, ArchUnit rules, Spotless (google-java-format), SpotBugs (Max effort, Medium threshold), JaCoCo ≥ 80% line coverage; repo hygiene (no tracked `.idea/`, frontend in `frontend/`); `node:test` tests for `.github/scripts/` |
-| `frontend` | `ci.yml` | `npm ci` + lint/test/build once `frontend/package.json` exists (no-op until then) |
-| `codeql` | `codeql.yml` | CodeQL Java analysis (`security-and-quality`); fails on any error/warning finding |
+| `ci` | `ci.yml` | `./mvnw verify` from the root: tests, ArchUnit rules, Spotless (google-java-format), SpotBugs (Max effort, Medium threshold), JaCoCo ≥ 80% line coverage; repo hygiene (no tracked `.idea/`, frontend in `frontend/`); `node:test` tests for `.github/scripts/`; `docker compose config -q` for `docker-compose.yml` |
+| `frontend` | `ci.yml` | `npm ci`, then **always** `npm run lint`, `npm test` (Vitest) and `npm run build`; fails if `frontend/package.json` or any of those scripts is missing |
+| `codeql` | `codeql.yml` | CodeQL analysis of Java and JavaScript/TypeScript (`security-and-quality`); fails on any error/warning finding |
 | `gitleaks` | `gitleaks.yml` | No secrets anywhere in the git history |
 | `test-guard` | `test-guard.yml` | No existing test modified/moved/deleted without the `tests-change-approved` label |
 
@@ -166,6 +166,9 @@ Changing a gate is a CI/security change: it needs explicit human approval with a
 the PR (§5).
 
 ### Ownership areas
+
+`.github/CODEOWNERS` maps these areas to GitHub users, so the owner is requested as reviewer
+automatically.
 
 Changes in **another member's area need that member's approval** in the PR (an approving review),
 even when all checks are green.

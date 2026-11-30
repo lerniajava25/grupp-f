@@ -35,6 +35,7 @@ export function safe(text) {
 
 function escapeText(t) {
   return t
+    .replace(/\\/g, "\\\\")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
