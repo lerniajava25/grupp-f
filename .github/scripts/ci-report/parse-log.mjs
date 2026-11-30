@@ -52,6 +52,8 @@ const code = (s) => {
 };
 const where = (file, line) => (line ? `${file}:${line}` : file);
 const mvnContent = (line) => line.replace(/^\[(?:ERROR|WARNING|INFO)\] ?/, "");
+// setup-node's problem matchers prefix ESLint/tsc output lines with "##[error]" in the raw log.
+const stripAnnotation = (line) => line.replace(/^##\[(?:error|warning|notice)\]/, "");
 const pct = (ratio) => `${Math.round(Number(ratio) * 100)} %`;
 
 /** /home/runner/work/<repo>/<repo>/frontend/x.ts -> frontend/x.ts */
@@ -428,7 +430,8 @@ function ruleDocs(rule) {
 function eslint(lines) {
   const findings = [];
   let file = null;
-  for (const l of lines) {
+  for (const raw of lines) {
+    const l = stripAnnotation(raw);
     const header = l.match(/^(\/\S.*\.(?:[cm]?[jt]sx?|vue|svelte|json|css|html))$/);
     if (header) {
       file = toRepoPath(header[1]);
@@ -475,7 +478,8 @@ const TS_CODES = {
 
 function tsc(lines) {
   const findings = [];
-  for (const l of lines) {
+  for (const raw of lines) {
+    const l = stripAnnotation(raw);
     const m = l.match(/^(\S.*?)\((\d+),(\d+)\): error (TS\d+): (.+)$/);
     if (!m) continue;
     const [, path, lineNo, , tsCode, message] = m;

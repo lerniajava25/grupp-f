@@ -1,0 +1,24 @@
+﻿2026-11-30T17:10:20.1002527Z ##[group]Run for s in lint test build; do
+2026-11-30T17:10:20.1002911Z [36;1mfor s in lint test build; do[0m
+2026-11-30T17:10:20.1003344Z [36;1m  if node -e "process.exit(require('./package.json').scripts?.[process.argv[1]] ? 0 : 1)" "$s"; then[0m
+2026-11-30T17:10:20.1003785Z [36;1m    echo "::group::npm run $s"[0m
+2026-11-30T17:10:20.1004212Z [36;1m    npm run "$s"[0m
+2026-11-30T17:10:20.1004470Z [36;1m    echo "::endgroup::"[0m
+2026-11-30T17:10:20.1004729Z [36;1m  else[0m
+2026-11-30T17:10:20.1004986Z [36;1m    echo "No '$s' script, skipping."[0m
+2026-11-30T17:10:20.1005317Z [36;1m  fi[0m
+2026-11-30T17:10:20.1005529Z [36;1mdone[0m
+2026-11-30T17:10:20.1025010Z shell: /usr/bin/bash -e {0}
+2026-11-30T17:10:20.1025331Z ##[endgroup]
+2026-11-30T17:10:20.1257601Z ##[group]npm run lint
+2026-11-30T17:10:20.1963175Z 
+2026-11-30T17:10:20.1964122Z > kommunfix-frontend@0.0.0 lint
+2026-11-30T17:10:20.1964525Z > eslint .
+2026-11-30T17:10:20.1964756Z 
+2026-11-30T17:10:21.1124314Z 
+2026-11-30T17:10:21.1125499Z /home/runner/work/grupp-f/grupp-f/frontend/src/App.tsx
+2026-11-30T17:10:21.1147206Z ##[error]  6:7  error  'unusedDemo' is assigned a value but never used  @typescript-eslint/no-unused-vars
+2026-11-30T17:10:21.1154284Z 
+2026-11-30T17:10:21.1154972Z ✖ 1 problem (1 error, 0 warnings)
+2026-11-30T17:10:21.1155208Z 
+2026-11-30T17:10:21.1697994Z ##[error]Process completed with exit code 1.
