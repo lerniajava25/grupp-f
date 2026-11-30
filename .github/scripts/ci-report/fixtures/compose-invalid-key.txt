@@ -1,0 +1,6 @@
+﻿2026-11-30T18:55:10.0000001Z ##[group]Run bash .github/scripts/compose-check.sh
+2026-11-30T18:55:10.0000002Z [36;1mbash .github/scripts/compose-check.sh[0m
+2026-11-30T18:55:10.0000003Z shell: /usr/bin/bash -e {0}
+2026-11-30T18:55:10.0000004Z ##[endgroup]
+2026-11-30T18:55:10.0000005Z ##[error]compose-check: validating /home/runner/work/grupp-f/grupp-f/docker-compose.yml: services.db.imagee false schema
+2026-11-30T18:55:10.0000006Z ##[error]Process completed with exit code 1.

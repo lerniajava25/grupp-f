@@ -381,7 +381,7 @@ function repoHygiene(lines) {
       });
       continue;
     }
-    if (/repo-hygiene: missing frontend\/package\.json/.test(l)) {
+    if (/(?:repo-hygiene|frontend-check): missing frontend\/package\.json/.test(l)) {
       findings.push({
         kind: "missing-frontend-package-json",
         title: "frontend/package.json saknas",
@@ -543,6 +543,127 @@ function npm(lines) {
   return [];
 }
 
+// ---------------------------------------------------------------- frontend job checks
+
+const SCRIPT_EXAMPLES = {
+  lint: '"lint": "eslint ."',
+  test: '"test": "vitest run"',
+  build: '"build": "tsc -b && vite build"',
+};
+
+function frontendCheck(lines) {
+  const findings = [];
+  const seen = new Set();
+  for (const l of lines) {
+    // From frontend-check.sh, or from `npm run <script>` itself when the script is missing.
+    const m =
+      l.match(/frontend-check: missing npm script "([\w:-]+)" in frontend\/package\.json/) ??
+      l.match(/^npm error Missing script: "([\w:-]+)"/);
+    if (!m || seen.has(m[1])) continue;
+    seen.add(m[1]);
+    const script = m[1];
+    const example = SCRIPT_EXAMPLES[script];
+    findings.push({
+      kind: "frontend-script-missing",
+      title: `npm-skriptet "${script}" saknas i frontend/package.json`,
+      file: "frontend/package.json",
+      explanation:
+        "CI kör alltid lint, test och build för frontend och misslyckas om något av skripten saknas. " +
+        `Skriptet ${code(script)} finns inte i \`frontend/package.json\`.`,
+      fix:
+        (example ? `Lägg till ${code(example)} under \`scripts\` i \`frontend/package.json\`` : `Lägg till skriptet ${code(script)} i \`frontend/package.json\``) +
+        (script === "test" ? " och minst ett test (projektet använder Vitest + Testing Library)." : ".") +
+        " Ta inte bort kontrollen ur CI.",
+      prompt: `frontend/package.json has no "${script}" script; CI always runs lint, test and build. Add it${example ? ` (e.g. ${example})` : ""}${script === "test" ? " together with at least one real test" : ""}.`,
+    });
+  }
+  return findings;
+}
+
+function vitest(lines) {
+  const findings = [];
+  const seen = new Set();
+  lines.forEach((l, i) => {
+    const m = l.match(/^\s*FAIL\s+(\S+?)(?: > (.+)| \[ .+ \])\s*$/);
+    if (!m) return;
+    const [, path, name] = m;
+    const key = `${path}|${name ?? ""}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const file = path.startsWith("/") ? toRepoPath(path) : `frontend/${path}`;
+    const rest = lines.slice(i + 1);
+    const message = (rest.find((x) => x.trim() !== "") ?? "").trim();
+    let line;
+    const frame = [];
+    for (let j = 0; j < rest.length; j++) {
+      const x = rest[j];
+      if (/^\s*FAIL\s/.test(x) || /^⎯{3,}/.test(x)) break;
+      const loc = x.match(/❯ (?:\S+ )?((?:src|test|tests)\/\S+?):(\d+):\d+/);
+      if (loc && line === undefined) {
+        line = Number(loc[2]);
+        for (const y of rest.slice(j + 1)) {
+          if (!/^\s+(?:\d+\||\|)/.test(y)) break;
+          frame.push(clip(y.replace(/\s+$/, "")));
+        }
+      }
+    }
+    const title = name ? `Vitest – ${name}` : `Vitest – testfilen ${path} kunde inte köras`;
+    findings.push({
+      kind: "vitest",
+      title,
+      file,
+      line,
+      explanation: name
+        ? `Testet ${code(name)} misslyckas: ${code(clip(message))}`
+        : `Testfilen kunde inte laddas eller köras: ${code(clip(message))}`,
+      fix:
+        "Ändra produktionskoden så att testet går igenom. Ändra, ta bort eller hoppa inte över testet " +
+        "(se AGENTS.md). Kör `npm test` i `frontend/` lokalt.",
+      prompt: `Vitest ${name ? `test "${name}"` : `file ${path}`} fails at ${where(file, line)}: ${clip(message)} — fix the production code, not the test.`,
+      details: [clip(message), ...frame].slice(0, MAX_DETAILS),
+    });
+  });
+  return findings;
+}
+
+// ---------------------------------------------------------------- docker compose
+
+function compose(lines) {
+  const findings = [];
+  for (const l of lines) {
+    const m = l.match(/compose-check: (.+)$/);
+    if (!m || m[1].startsWith("OK")) continue;
+    const message = m[1].replace(/validating \S*docker-compose\.ya?ml: /, "").trim();
+    const yamlLine = message.match(/\bL(\d+)\.C\d+/);
+    const badKey = message.match(/^([\w.-]+) (?:false schema|additional properties? .* not allowed)/);
+    const missingVar = message.match(/required variable (\w+) is missing a value/);
+    let explanation;
+    if (/yaml/i.test(message)) {
+      explanation = `\`docker-compose.yml\` är inte giltig YAML (ofta fel indrag eller ett saknat \`:\`): ${code(message)}`;
+    } else if (badKey) {
+      explanation = `Nyckeln ${code(badKey[1])} är inte tillåten i Compose-filen (felstavad eller okänd nyckel).`;
+    } else if (missingVar) {
+      explanation = `Variabeln ${code(missingVar[1])} krävs av \`docker-compose.yml\` men har inget värde.`;
+    } else {
+      explanation = `\`docker-compose.yml\` är ogiltig: ${code(message)}`;
+    }
+    findings.push({
+      kind: "compose",
+      title: "docker compose – ogiltig docker-compose.yml",
+      file: "docker-compose.yml",
+      line: yamlLine ? Number(yamlLine[1]) : undefined,
+      explanation,
+      fix:
+        "Rätta `docker-compose.yml` och kontrollera lokalt med `docker compose config -q` " +
+        "(läser värden från `.env`, se `.env.example`). " +
+        (missingVar ? "Lägg till variabeln i `.env.example` (utan riktigt värde). " : "") +
+        "Riktiga hemligheter hör aldrig hemma i filen.",
+      prompt: `docker compose config -q fails for docker-compose.yml${yamlLine ? ` (line ${yamlLine[1]})` : ""}: ${message}. Fix docker-compose.yml and validate with docker compose config -q.`,
+    });
+  }
+  return findings;
+}
+
 // ---------------------------------------------------------------- other checks
 
 function testGuard(lines) {
@@ -676,8 +797,8 @@ function unknown(lines, check) {
 }
 
 const PARSERS = {
-  ci: [compileErrors, archunit, testFailures, spotless, spotbugs, jacoco, repoHygiene],
-  frontend: [npm, eslint, tsc, repoHygiene],
+  ci: [compileErrors, archunit, testFailures, spotless, spotbugs, jacoco, repoHygiene, compose],
+  frontend: [frontendCheck, npm, eslint, tsc, vitest, repoHygiene],
   codeql: [codeql],
   gitleaks: [gitleaks],
   "test-guard": [testGuard],
