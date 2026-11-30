@@ -151,6 +151,10 @@ Every PR gets **one** sticky comment from the `ci-report` workflow, updated on e
   Never green while anything is pending or missing.
 - **All required checks passed:** exactly "✅ Allt grönt – klicka Squash and merge".
 
+The required checks include GitHub's code scanning check `CodeQL` (app `github-advanced-security`),
+which can finish after the `codeql` job; ci-report waits up to ~5 minutes for it. Like the merge
+gate, it counts neutral/skipped as passed.
+
 It runs on `workflow_run`, only
 reads job logs through the API and never checks out or executes PR code. The parser lives in
 `.github/scripts/ci-report/` and is tested with `node --test ".github/scripts/**/*.test.mjs"`
