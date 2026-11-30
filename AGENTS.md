@@ -143,10 +143,15 @@ Architecture rules (ArchUnit, run by `ci`):
 
 ### CI report comment
 
-When a required check fails on a PR, the `ci-report` workflow posts **one** sticky comment that
-explains every failure in Swedish (check, file/line, why, how to fix) and ends with a copy-paste
-English prompt for an AI agent. It is updated on every run and replaced by
-"✅ Allt grönt – klicka Squash and merge" when all checks pass. It runs on `workflow_run`, only
+Every PR gets **one** sticky comment from the `ci-report` workflow, updated on every run:
+
+- **A required check failed:** every failure explained in Swedish (check, file/line, why, how to
+  fix), ending with a copy-paste English prompt for an AI agent.
+- **Checks still running or not started:** "⏳ Kontrollerna körs…" with the done and waiting checks.
+  Never green while anything is pending or missing.
+- **All required checks passed:** exactly "✅ Allt grönt – klicka Squash and merge".
+
+It runs on `workflow_run`, only
 reads job logs through the API and never checks out or executes PR code. The parser lives in
 `.github/scripts/ci-report/` and is tested with `node --test ".github/scripts/**/*.test.mjs"`
 (sample logs in `fixtures/`); new failure types are added test-first with a real log sample.
