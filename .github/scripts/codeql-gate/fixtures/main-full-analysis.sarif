@@ -1,0 +1,169 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "CodeQL",
+          "semanticVersion": "2.27.6",
+          "rules": []
+        },
+        "extensions": [
+          {
+            "name": "codeql/java-queries",
+            "semanticVersion": "1.12.2+ddc0325ff08acb437bfaf503904ab96360fb169a",
+            "rules": []
+          },
+          {
+            "name": "codeql/java-all",
+            "semanticVersion": "9.3.6+ddc0325ff08acb437bfaf503904ab96360fb169a",
+            "rules": []
+          },
+          {
+            "name": "codeql/threat-models",
+            "semanticVersion": "1.1.3+ddc0325ff08acb437bfaf503904ab96360fb169a",
+            "rules": []
+          },
+          {
+            "name": "codeql/javascript-queries",
+            "semanticVersion": "2.5.2+ddc0325ff08acb437bfaf503904ab96360fb169a",
+            "rules": [
+              {
+                "id": "js/file-access-to-http",
+                "name": "js/file-access-to-http",
+                "shortDescription": {
+                  "text": "File data in outbound network request"
+                },
+                "defaultConfiguration": {
+                  "level": "warning"
+                },
+                "properties": {
+                  "tags": [
+                    "external/cwe/cwe-200",
+                    "security"
+                  ],
+                  "precision": "medium",
+                  "security-severity": "6.5"
+                }
+              },
+              {
+                "id": "js/unused-local-variable",
+                "name": "js/unused-local-variable",
+                "shortDescription": {
+                  "text": "Unused variable, import, function or class"
+                },
+                "defaultConfiguration": {
+                  "level": "note"
+                },
+                "properties": {
+                  "tags": [
+                    "maintainability",
+                    "quality",
+                    "useless-code"
+                  ],
+                  "precision": "very-high"
+                }
+              },
+              {
+                "id": "js/xss-through-dom",
+                "name": "js/xss-through-dom",
+                "shortDescription": {
+                  "text": "DOM text reinterpreted as HTML"
+                },
+                "defaultConfiguration": {
+                  "level": "warning"
+                },
+                "properties": {
+                  "tags": [
+                    "external/cwe/cwe-079",
+                    "external/cwe/cwe-116",
+                    "security"
+                  ],
+                  "precision": "high",
+                  "security-severity": "7.8"
+                }
+              }
+            ]
+          },
+          {
+            "name": "codeql/javascript-all",
+            "semanticVersion": "3.0.2+ddc0325ff08acb437bfaf503904ab96360fb169a",
+            "rules": []
+          }
+        ]
+      },
+      "automationDetails": {
+        "id": ".github/workflows/codeql.yml:codeql/"
+      },
+      "results": [
+        {
+          "ruleId": "js/xss-through-dom",
+          "rule": {
+            "id": "js/xss-through-dom",
+            "toolComponent": {
+              "index": 3
+            },
+            "index": 196
+          },
+          "level": "warning",
+          "message": {
+            "text": "[DOM text](1) is reinterpreted as HTML without escaping meta-characters."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "index": 0,
+                  "uri": "frontend/src/App.tsx"
+                },
+                "region": {
+                  "endColumn": 40,
+                  "endLine": 118,
+                  "startColumn": 35,
+                  "startLine": 118
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "primaryLocationLineHash": "570190721fb6863f:1"
+          }
+        },
+        {
+          "ruleId": "js/file-access-to-http",
+          "rule": {
+            "id": "js/file-access-to-http",
+            "toolComponent": {
+              "index": 3
+            },
+            "index": 46
+          },
+          "level": "warning",
+          "message": {
+            "text": "Outbound network request depends on [file data](1)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "index": 1,
+                  "uri": ".github/scripts/ci-report/main.mjs"
+                },
+                "region": {
+                  "endColumn": 42,
+                  "endLine": 27,
+                  "startColumn": 27,
+                  "startLine": 27
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "primaryLocationLineHash": "6c48ad22ef47f214:1"
+          }
+        }
+      ]
+    }
+  ]
+}

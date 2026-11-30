@@ -24,8 +24,14 @@ jobs:
     permissions:
       contents: read
       security-events: write
+    env:
+      # Analyse the whole code base on PRs too. With diff-informed analysis (the default) CodeQL only
+      # reports alerts in lines the PR changes, so existing alerts never reached the gate.
+      CODEQL_ACTION_DIFF_INFORMED_QUERIES: "false"
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
@@ -39,11 +45,28 @@ jobs:
         with:
           output: sarif-results
 
-      # Make the job itself a gate: fail on any error- or warning-level finding.
+      # The gate gets a token that can read (and could dismiss) alerts, so it must not be the PR's
+      # own copy: use the base branch's gate, like test-guard. Never executes PR code.
+      - name: Check out the trusted gate (base branch)
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: trusted
+          sparse-checkout: .github/scripts/codeql-gate
+          persist-credentials: false
+
+      # Make the job itself a gate: any security alert (any level) or any error/warning fails, in
+      # every SARIF file; a SARIF restricted to the PR diff fails too. Only an alert a human
+      # dismissed in GitHub (Security → Code scanning) is skipped (tested in codeql-gate/).
       - name: Fail on findings
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GATE_REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.ref }}
         run: |
-          # One SARIF file per language: slurp them all (-s) so the count covers every language.
-          count=$(jq -s '[.[].runs[].results[] | select((.level // "warning") == "error" or (.level // "warning") == "warning")] | length' sarif-results/*.sarif)
-          jq -r '.runs[].results[] | select((.level // "warning") == "error" or (.level // "warning") == "warning") | "\(.level // "warning"): \(.ruleId) \(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine) \(.message.text)"' sarif-results/*.sarif
-          echo "CodeQL findings (error/warning): $count"
-          test "$count" -eq 0
+          gate=trusted/.github/scripts/codeql-gate/gate.mjs
+          if [ ! -f "$gate" ]; then
+            # Only the PR that introduces the gate: the base branch has no copy yet.
+            echo "::warning::codeql-gate: no gate on the base branch yet, using this branch's copy."
+            gate=.github/scripts/codeql-gate/gate.mjs
+          fi
+          node "$gate" --repo "$GITHUB_REPOSITORY" --ref "$GATE_REF" sarif-results/*.sarif

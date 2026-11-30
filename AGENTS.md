@@ -131,7 +131,7 @@ general required human review, which is exactly why the checks are strict.
 |----------------|----------|------------------|
 | `ci` | `ci.yml` | `./mvnw verify` from the root: tests, ArchUnit rules, Spotless (google-java-format), SpotBugs (Max effort, Medium threshold), JaCoCo ≥ 80% line coverage; repo hygiene (no tracked `.idea/`, frontend in `frontend/`); `node:test` tests for `.github/scripts/`; `docker compose config -q` for `docker-compose.yml` |
 | `frontend` | `ci.yml` | `npm ci`, then **always** `npm run lint`, `npm test` (Vitest) and `npm run build`; fails if `frontend/package.json` or any of those scripts is missing |
-| `codeql` | `codeql.yml` | CodeQL analysis of Java and JavaScript/TypeScript (`security-and-quality`); fails on any error/warning finding |
+| `codeql` | `codeql.yml` | CodeQL analysis of Java and JavaScript/TypeScript (`security-and-quality`), full code base on PRs too (diff-informed analysis off); fails on any security alert (any level) or any error/warning (`.github/scripts/codeql-gate/`). A false positive only passes after a human dismisses that alert in GitHub (Security → Code scanning) |
 | `gitleaks` | `gitleaks.yml` | No secrets anywhere in the git history |
 | `test-guard` | `test-guard.yml` | No existing test modified/moved/deleted without the `tests-change-approved` label |
 
