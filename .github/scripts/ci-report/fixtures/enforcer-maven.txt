@@ -1,0 +1,28 @@
+﻿2026-11-30T19:15:10.0000001Z ##[group]Run ./mvnw -B verify
+2026-11-30T19:15:10.0000002Z [36;1m./mvnw -B verify[0m
+2026-11-30T19:15:10.0000003Z shell: /usr/bin/bash -e {0}
+2026-11-30T19:15:10.0000004Z ##[endgroup]
+2026-11-30T19:15:10.0000005Z [INFO] --- enforcer:3.7.0:enforce (enforce-java-and-maven) @ kommunfix ---
+2026-11-30T19:15:10.0000006Z [INFO] Rule 0: org.apache.maven.enforcer.rules.version.RequireJavaVersion passed
+2026-11-30T19:15:10.0000007Z [INFO] ------------------------------------------------------------------------
+2026-11-30T19:15:10.0000008Z [INFO] Reactor Summary for kommunfix 0.0.1-SNAPSHOT:
+2026-11-30T19:15:10.0000009Z [INFO] 
+2026-11-30T19:15:10.0000010Z [INFO] kommunfix-backend .................................. SKIPPED
+2026-11-30T19:15:10.0000011Z [ERROR] kommunfix .......................................... FAILURE [  0.293 s]
+2026-11-30T19:15:10.0000012Z [INFO] ------------------------------------------------------------------------
+2026-11-30T19:15:10.0000013Z [ERROR] BUILD FAILURE
+2026-11-30T19:15:10.0000014Z [INFO] ------------------------------------------------------------------------
+2026-11-30T19:15:10.0000015Z [INFO] Total time:  0.730 s
+2026-11-30T19:15:10.0000016Z [INFO] Finished at: 2026-11-30T19:12:06+01:00
+2026-11-30T19:15:10.0000017Z [INFO] ------------------------------------------------------------------------
+2026-11-30T19:15:10.0000018Z [ERROR] Failed to execute goal org.apache.maven.plugins:maven-enforcer-plugin:3.7.0:enforce (enforce-java-and-maven) on project kommunfix: 
+2026-11-30T19:15:10.0000019Z [ERROR] Rule 1: org.apache.maven.enforcer.rules.version.RequireMavenVersion failed with message:
+2026-11-30T19:15:10.0000020Z [ERROR] Maven 3.10.2 eller senare krävs, du har 3.10.2. Använd Maven-wrappern: ./mvnw (eller mvnw.cmd på Windows).
+2026-11-30T19:15:10.0000021Z [ERROR] -> [Help 1]
+2026-11-30T19:15:10.0000022Z [ERROR] 
+2026-11-30T19:15:10.0000023Z [ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+2026-11-30T19:15:10.0000024Z [ERROR] Re-run Maven using the -X switch to enable full debug logging.
+2026-11-30T19:15:10.0000025Z [ERROR] 
+2026-11-30T19:15:10.0000026Z [ERROR] For more information about the errors and possible solutions, please read the following articles:
+2026-11-30T19:15:10.0000027Z [ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoExecutionException
+2026-11-30T19:15:10.0000028Z ##[error]Process completed with exit code 1.

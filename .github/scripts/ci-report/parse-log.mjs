@@ -625,6 +625,64 @@ function vitest(lines) {
   return findings;
 }
 
+// ---------------------------------------------------------------- maven-enforcer-plugin
+
+function enforcer(lines) {
+  const findings = [];
+  let project = "kommunfix";
+  for (const l of lines) {
+    const p = l.match(/maven-enforcer-plugin.* on project ([\w.-]+):/);
+    if (p) project = p[1];
+  }
+  const file = project === "kommunfix" ? "pom.xml" : `${project.replace(/^kommunfix-/, "")}/pom.xml`;
+  lines.forEach((l, i) => {
+    const m = l.match(/Rule \d+: [\w.]*?\.?(\w+) failed with message:/);
+    if (!m) return;
+    const rule = m[1];
+    const messageLines = [];
+    for (const next of lines.slice(i + 1)) {
+      if (/^\[ERROR\] (?:-> \[Help|Rule \d+:)/.test(next) || !next.startsWith("[ERROR]")) break;
+      const text = next.replace(/^\[ERROR\] ?/, "").trim();
+      if (text) messageLines.push(text);
+    }
+    const message = messageLines.join(" ") || "(inget meddelande)";
+    if (rule === "RequireJavaVersion") {
+      findings.push({
+        kind: "enforcer-java",
+        title: "Fel Java-version – Java 25 krävs",
+        file,
+        explanation: `Bygget kräver JDK 25 men kördes med en äldre Java. Maven säger: ${code(message)}`,
+        fix:
+          "Välj JDK 25: i IntelliJ File → Project Structure → SDK → Download JDK → välj 25 (t.ex. Temurin). " +
+          "I terminalen: låt `JAVA_HOME` peka på JDK 25 och kör `./mvnw verify` igen. I CI ska `java-version` " +
+          "i `.github/workflows/ci.yml` vara 25. Sänk inte kravet i `pom.xml`.",
+        prompt: `The build requires JDK 25 but ran on an older Java (${message}). Use JDK 25 (JAVA_HOME / IntelliJ project SDK, java-version 25 in CI); do not lower the requirement in pom.xml.`,
+      });
+    } else if (rule === "RequireMavenVersion") {
+      findings.push({
+        kind: "enforcer-maven",
+        title: "Fel Maven-version",
+        file,
+        explanation: `Bygget kräver samma Maven-version som Maven-wrappern. Maven säger: ${code(message)}`,
+        fix:
+          "Kör alltid via Maven-wrappern: `./mvnw` (Windows: `mvnw.cmd`) i stället för en lokalt installerad " +
+          "`mvn`. I IntelliJ: Settings → Build Tools → Maven → Maven home path → Use Maven wrapper. Sänk inte kravet.",
+        prompt: `The build requires the Maven version of the Maven wrapper (${message}). Run ./mvnw instead of mvn; do not lower the requirement in pom.xml.`,
+      });
+    } else {
+      findings.push({
+        kind: "enforcer",
+        title: `maven-enforcer-plugin – ${rule}`,
+        file,
+        explanation: `Enforcer-regeln ${code(rule)} stoppade bygget: ${code(message)}`,
+        fix: "Rätta det regeln kräver (se meddelandet). Ta inte bort eller försvaga regeln i `pom.xml`.",
+        prompt: `maven-enforcer-plugin rule ${rule} failed: ${message}. Fix what the rule requires; do not remove or weaken the rule.`,
+      });
+    }
+  });
+  return findings;
+}
+
 // ---------------------------------------------------------------- docker compose
 
 function compose(lines) {
@@ -796,7 +854,7 @@ function unknown(lines, check) {
 }
 
 const PARSERS = {
-  ci: [compileErrors, archunit, testFailures, spotless, spotbugs, jacoco, repoHygiene, compose],
+  ci: [enforcer, compileErrors, archunit, testFailures, spotless, spotbugs, jacoco, repoHygiene, compose],
   frontend: [frontendCheck, npm, eslint, tsc, vitest, repoHygiene],
   codeql: [codeql],
   gitleaks: [gitleaks],
