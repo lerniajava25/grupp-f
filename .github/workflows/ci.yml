@@ -45,6 +45,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: node --test ".github/scripts/**/*.test.mjs"
 
+      - name: Validate docker-compose.yml (docker compose config -q)
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/compose-check.sh
+
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@v7
@@ -54,42 +58,38 @@ jobs:
           if-no-files-found: ignore
 
   frontend:
-    # Stable job name. Passes (no-op) until frontend/package.json exists.
+    # Stable job name: used as a required status check. Do not rename.
+    # Always runs lint, test and build; fails if frontend/package.json or any of those scripts is missing.
     name: frontend
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
-      - name: Detect frontend
-        id: detect
-        run: |
-          if [ -f frontend/package.json ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "No frontend/package.json yet, skipping frontend checks."
-          fi
-
       - uses: actions/setup-node@v7
-        if: steps.detect.outputs.present == 'true'
         with:
           node-version: lts/*
 
-      - name: Install
-        if: steps.detect.outputs.present == 'true'
+      - name: Required npm scripts (lint, test, build)
+        run: bash .github/scripts/frontend-check.sh
+
+      # The steps below also run when an earlier step failed, so one run reports every problem.
+      - name: Install (npm ci)
+        id: install
+        if: ${{ !cancelled() && hashFiles('frontend/package.json') != '' }}
         working-directory: frontend
         run: npm ci
 
-      - name: Lint, test, build (only scripts that exist)
-        if: steps.detect.outputs.present == 'true'
+      - name: Lint (npm run lint)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         working-directory: frontend
-        run: |
-          for s in lint test build; do
-            if node -e "process.exit(require('./package.json').scripts?.[process.argv[1]] ? 0 : 1)" "$s"; then
-              echo "::group::npm run $s"
-              npm run "$s"
-              echo "::endgroup::"
-            else
-              echo "No '$s' script, skipping."
-            fi
-          done
+        run: npm run lint
+
+      - name: Test (npm test)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: frontend
+        run: npm test
+
+      - name: Build (npm run build)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: frontend
+        run: npm run build

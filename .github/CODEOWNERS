@@ -1,0 +1,9 @@
+# Code owners per ownership area (AGENTS.md §7). GitHub requests their review automatically;
+# approval is only *required* if the main ruleset enables "Require review from Code Owners".
+# The last matching pattern wins.
+
+/backend/            @lenzxn
+/frontend/           @Dusknery
+/.github/            @christofferborg
+/infra/              @christofferborg
+/docker-compose.yml  @christofferborg

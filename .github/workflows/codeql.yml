@@ -28,20 +28,20 @@ jobs:
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
         with:
-          languages: java-kotlin
+          languages: java-kotlin, javascript-typescript
           build-mode: none
           queries: security-and-quality
 
       - name: Analyze
         uses: github/codeql-action/analyze@v4
         with:
-          category: /language:java-kotlin
           output: sarif-results
 
       # Make the job itself a gate: fail on any error- or warning-level finding.
       - name: Fail on findings
         run: |
-          count=$(jq '[.runs[].results[] | select((.level // "warning") == "error" or (.level // "warning") == "warning")] | length' sarif-results/*.sarif)
+          # One SARIF file per language: slurp them all (-s) so the count covers every language.
+          count=$(jq -s '[.[].runs[].results[] | select((.level // "warning") == "error" or (.level // "warning") == "warning")] | length' sarif-results/*.sarif)
           jq -r '.runs[].results[] | select((.level // "warning") == "error" or (.level // "warning") == "warning") | "\(.level // "warning"): \(.ruleId) \(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine) \(.message.text)"' sarif-results/*.sarif
           echo "CodeQL findings (error/warning): $count"
           test "$count" -eq 0
