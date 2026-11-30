@@ -17,8 +17,6 @@ target/
 !.mvn/wrapper/maven-wrapper.jar
 *.class
 *.log
-# Real CI log samples used as test fixtures
-!.github/scripts/ci-report/fixtures/*.log
 HELP.md
 
 # Node / frontend

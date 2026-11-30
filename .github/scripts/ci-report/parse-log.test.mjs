@@ -20,7 +20,7 @@ function assertWellFormed(finding) {
 }
 
 test("cleanLog strips BOM, timestamps, ANSI codes and echoed script lines", () => {
-  const lines = cleanLog(fixture("test-guard.log"));
+  const lines = cleanLog(fixture("test-guard.txt"));
   assert.ok(!lines.some((l) => /^\d{4}-\d\d-\d\dT/.test(l)), "timestamps removed");
   assert.ok(!lines.some((l) => l.includes("\u001b")), "ANSI removed");
   assert.ok(!lines.some((l) => l.includes("\ufeff")), "BOM removed");
@@ -29,7 +29,7 @@ test("cleanLog strips BOM, timestamps, ANSI codes and echoed script lines", () =
 });
 
 test("Spotless: lists unformatted files and says to run spotless:apply", () => {
-  const [f] = only(parseJobLog("ci", fixture("spotless.log")), "spotless");
+  const [f] = only(parseJobLog("ci", fixture("spotless.txt")), "spotless");
   assertWellFormed(f);
   assert.equal(f.check, "ci");
   assert.equal(f.file, "backend/src/main/java/se/kommunfix/Ugly.java");
@@ -38,7 +38,7 @@ test("Spotless: lists unformatted files and says to run spotless:apply", () => {
 });
 
 test("JaCoCo: reports actual vs required coverage and never suggests lowering it", () => {
-  const [f] = only(parseJobLog("ci", fixture("jacoco.log")), "jacoco");
+  const [f] = only(parseJobLog("ci", fixture("jacoco.txt")), "jacoco");
   assertWellFormed(f);
   assert.match(f.explanation, /16 %/);
   assert.match(f.explanation, /80 %/);
@@ -47,7 +47,7 @@ test("JaCoCo: reports actual vs required coverage and never suggests lowering it
 });
 
 test("SpotBugs: maps the bug to a source file, line and bug pattern", () => {
-  const [f] = only(parseJobLog("ci", fixture("spotbugs.log")), "spotbugs");
+  const [f] = only(parseJobLog("ci", fixture("spotbugs.txt")), "spotbugs");
   assertWellFormed(f);
   assert.equal(f.file, "backend/src/main/java/se/kommunfix/TmpBug.java");
   assert.equal(f.line, 5);
@@ -56,7 +56,7 @@ test("SpotBugs: maps the bug to a source file, line and bug pattern", () => {
 });
 
 test("ArchUnit: explains the controller -> repository violation", () => {
-  const findings = only(parseJobLog("ci", fixture("archunit.log")), "archunit");
+  const findings = only(parseJobLog("ci", fixture("archunit.txt")), "archunit");
   const layering = findings.find((f) => /repositor/i.test(f.title));
   assert.ok(layering, "layering finding");
   assertWellFormed(layering);
@@ -66,7 +66,7 @@ test("ArchUnit: explains the controller -> repository violation", () => {
 });
 
 test("ArchUnit: explains the package cycle and names both packages", () => {
-  const findings = only(parseJobLog("ci", fixture("archunit.log")), "archunit");
+  const findings = only(parseJobLog("ci", fixture("archunit.txt")), "archunit");
   const cycle = findings.find((f) => /cykel/i.test(f.title));
   assert.ok(cycle, "cycle finding");
   assertWellFormed(cycle);
@@ -77,12 +77,12 @@ test("ArchUnit: explains the package cycle and names both packages", () => {
 });
 
 test("ArchUnit: does not also report the same failure as a generic test failure", () => {
-  const findings = parseJobLog("ci", fixture("archunit.log"));
+  const findings = parseJobLog("ci", fixture("archunit.txt"));
   assert.equal(findings.filter((f) => f.kind === "test-failure").length, 0);
 });
 
 test("Failing JUnit test: points at the test and says to change production code", () => {
-  const [f] = only(parseJobLog("ci", fixture("test-failure.log")), "test-failure");
+  const [f] = only(parseJobLog("ci", fixture("test-failure.txt")), "test-failure");
   assertWellFormed(f);
   assert.equal(f.file, "backend/src/test/java/se/kommunfix/health/HealthEndpointTest.java");
   assert.equal(f.line, 26);
@@ -91,7 +91,7 @@ test("Failing JUnit test: points at the test and says to change production code"
 });
 
 test("Compile error (real GitHub log): file, line and compiler message", () => {
-  const findings = only(parseJobLog("ci", fixture("compile-error.log")), "compile");
+  const findings = only(parseJobLog("ci", fixture("compile-error.txt")), "compile");
   assert.equal(findings.length, 2, "duplicates from the Maven summary are removed");
   const [f] = findings;
   assertWellFormed(f);
@@ -101,14 +101,14 @@ test("Compile error (real GitHub log): file, line and compiler message", () => {
 });
 
 test("Repo hygiene: tracked .idea is explained with the exact fix", () => {
-  const [f] = only(parseJobLog("ci", fixture("repo-hygiene.log")), "tracked-idea");
+  const [f] = only(parseJobLog("ci", fixture("repo-hygiene.txt")), "tracked-idea");
   assertWellFormed(f);
   assert.equal(f.file, ".idea/misc.xml");
   assert.match(f.fix, /git rm -r --cached \.idea/);
 });
 
 test("Repo hygiene: package.json outside frontend/ and missing frontend/package.json", () => {
-  const findings = parseJobLog("ci", fixture("repo-hygiene.log"));
+  const findings = parseJobLog("ci", fixture("repo-hygiene.txt"));
   const [stray] = only(findings, "package-json-outside-frontend");
   assertWellFormed(stray);
   assert.equal(stray.file, "kommunfix-frontend/package.json");
@@ -119,7 +119,7 @@ test("Repo hygiene: package.json outside frontend/ and missing frontend/package.
 });
 
 test("ESLint: one finding per problem with file, line and rule", () => {
-  const findings = only(parseJobLog("frontend", fixture("eslint.log")), "eslint");
+  const findings = only(parseJobLog("frontend", fixture("eslint.txt")), "eslint");
   assert.equal(findings.length, 2);
   for (const f of findings) {
     assertWellFormed(f);
@@ -131,7 +131,7 @@ test("ESLint: one finding per problem with file, line and rule", () => {
 });
 
 test("tsc: TypeScript errors with file, line and a Swedish explanation per error code", () => {
-  const findings = only(parseJobLog("frontend", fixture("tsc.log")), "tsc");
+  const findings = only(parseJobLog("frontend", fixture("tsc.txt")), "tsc");
   assert.equal(findings.length, 3);
   for (const f of findings) assertWellFormed(f);
   assert.equal(findings[0].file, "frontend/src/App.tsx");
@@ -143,20 +143,20 @@ test("tsc: TypeScript errors with file, line and a Swedish explanation per error
 });
 
 test("npm ci: lockfile out of sync", () => {
-  const [f] = only(parseJobLog("frontend", fixture("npm-lockfile-out-of-sync.log")), "npm-lockfile-out-of-sync");
+  const [f] = only(parseJobLog("frontend", fixture("npm-lockfile-out-of-sync.txt")), "npm-lockfile-out-of-sync");
   assertWellFormed(f);
   assert.equal(f.file, "frontend/package-lock.json");
   assert.match(f.fix, /npm install/);
 });
 
 test("npm ci: missing lockfile", () => {
-  const [f] = only(parseJobLog("frontend", fixture("npm-missing-lockfile.log")), "npm-missing-lockfile");
+  const [f] = only(parseJobLog("frontend", fixture("npm-missing-lockfile.txt")), "npm-missing-lockfile");
   assertWellFormed(f);
   assert.match(f.fix, /package-lock\.json/);
 });
 
 test("test-guard: lists changed tests and explains the approval label", () => {
-  const [f] = only(parseJobLog("test-guard", fixture("test-guard.log")), "test-guard");
+  const [f] = only(parseJobLog("test-guard", fixture("test-guard.txt")), "test-guard");
   assertWellFormed(f);
   assert.deepEqual(f.details, [
     "backend/src/test/java/se/kommunfix/health/HealthEndpointTest.java",
@@ -167,7 +167,7 @@ test("test-guard: lists changed tests and explains the approval label", () => {
 });
 
 test("gitleaks: file, line and rule only; says to rotate; never the secret", () => {
-  const findings = only(parseJobLog("gitleaks", fixture("gitleaks.log")), "gitleaks");
+  const findings = only(parseJobLog("gitleaks", fixture("gitleaks.txt")), "gitleaks");
   assert.equal(findings.length, 1);
   const [f] = findings;
   assertWellFormed(f);
@@ -204,7 +204,7 @@ test("gitleaks: unparseable failure shows no raw log lines", () => {
 });
 
 test("CodeQL (real GitHub log): rule, file, line and a help link", () => {
-  const [f] = only(parseJobLog("codeql", fixture("codeql.log")), "codeql");
+  const [f] = only(parseJobLog("codeql", fixture("codeql.txt")), "codeql");
   assertWellFormed(f);
   assert.equal(f.file, "backend/src/test/java/se/kommunfix/health/HealthEndpointTest.java");
   assert.equal(f.line, 25);
@@ -213,7 +213,7 @@ test("CodeQL (real GitHub log): rule, file, line and a help link", () => {
 });
 
 test("Unknown error: falls back to the last relevant log lines", () => {
-  const [f] = parseJobLog("ci", fixture("unknown.log"));
+  const [f] = parseJobLog("ci", fixture("unknown.txt"));
   assertWellFormed(f);
   assert.equal(f.kind, "unknown");
   assert.ok(f.details.some((l) => l.includes("shutdown signal")));
@@ -222,7 +222,7 @@ test("Unknown error: falls back to the last relevant log lines", () => {
 });
 
 test("Compile error: the missing symbol is shown and given to the agent", () => {
-  const findings = only(parseJobLog("ci", fixture("compile-error.log")), "compile");
+  const findings = only(parseJobLog("ci", fixture("compile-error.txt")), "compile");
   const symbol = findings.find((f) => f.line === 16);
   assert.ok(symbol, "finding for line 16");
   assert.deepEqual(symbol.details, ["symbol: class AutoConfigureMockMvc"]);
