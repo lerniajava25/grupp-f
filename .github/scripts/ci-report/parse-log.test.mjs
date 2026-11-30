@@ -209,7 +209,10 @@ test("CodeQL (real GitHub log): rule, file, line and a help link", () => {
   assert.equal(f.file, "backend/src/test/java/se/kommunfix/health/HealthEndpointTest.java");
   assert.equal(f.line, 25);
   assert.match(f.title, /java\/deprecated-call/);
-  assert.match(f.fix, /https:\/\/codeql\.github\.com\/codeql-query-help\/java\/java-deprecated-call\//);
+  assert.ok(
+    f.fix.includes("https://codeql.github.com/codeql-query-help/java/java-deprecated-call/"),
+    "fix links to the CodeQL rule help",
+  );
 });
 
 test("Unknown error: falls back to the last relevant log lines", () => {
