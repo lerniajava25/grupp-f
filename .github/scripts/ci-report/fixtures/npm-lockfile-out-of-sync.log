@@ -1,0 +1,11 @@
+﻿2026-11-30T14:28:10.0000001Z ##[group]Run npm ci
+2026-11-30T14:28:10.0000002Z [36;1mnpm ci[0m
+2026-11-30T14:28:10.0000003Z shell: /usr/bin/bash -e {0}
+2026-11-30T14:28:10.0000004Z ##[endgroup]
+2026-11-30T14:28:10.0000005Z npm error code EUSAGE
+2026-11-30T14:28:10.0000006Z npm error
+2026-11-30T14:28:10.0000007Z npm error `npm ci` can only install packages when your package.json and package-lock.json or npm-shrinkwrap.json are in sync. Please update your lock file with `npm install` before continuing.
+2026-11-30T14:28:10.0000008Z npm error
+2026-11-30T14:28:10.0000009Z npm error Missing: left-pad@1.3.0 from lock file
+2026-11-30T14:28:10.0000010Z npm error
+2026-11-30T14:28:10.0000011Z ##[error]Process completed with exit code 1.

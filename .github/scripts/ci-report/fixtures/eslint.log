@@ -1,0 +1,16 @@
+﻿2026-11-30T14:28:10.0000001Z ##[group]Run npm run lint
+2026-11-30T14:28:10.0000002Z [36;1mnpm run lint[0m
+2026-11-30T14:28:10.0000003Z shell: /usr/bin/bash -e {0}
+2026-11-30T14:28:10.0000004Z ##[endgroup]
+2026-11-30T14:28:10.0000005Z 
+2026-11-30T14:28:10.0000006Z > kommunfix-frontend@0.0.0 lint
+2026-11-30T14:28:10.0000007Z > eslint .
+2026-11-30T14:28:10.0000008Z 
+2026-11-30T14:28:10.0000009Z 
+2026-11-30T14:28:10.0000010Z /home/runner/work/grupp-f/grupp-f/frontend/src/App.tsx
+2026-11-30T14:28:10.0000011Z   2:8  error  'L' is defined but never used                @typescript-eslint/no-unused-vars
+2026-11-30T14:28:10.0000012Z   3:7  error  'unused' is assigned a value but never used  @typescript-eslint/no-unused-vars
+2026-11-30T14:28:10.0000013Z 
+2026-11-30T14:28:10.0000014Z ✖ 2 problems (2 errors, 0 warnings)
+2026-11-30T14:28:10.0000015Z 
+2026-11-30T14:28:10.0000016Z ##[error]Process completed with exit code 1.

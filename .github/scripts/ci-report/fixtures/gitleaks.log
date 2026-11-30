@@ -1,0 +1,20 @@
+﻿2026-11-30T14:28:10.0000001Z ##[group]Run ./gitleaks git --redact --verbose --exit-code 1 .
+2026-11-30T14:28:10.0000002Z [36;1m./gitleaks git --redact --verbose --exit-code 1 .[0m
+2026-11-30T14:28:10.0000003Z shell: /usr/bin/bash -e {0}
+2026-11-30T14:28:10.0000004Z ##[endgroup]
+2026-11-30T14:28:10.0000005Z Finding:     aws.secret=[1;3;mREDACTED[0m
+2026-11-30T14:28:10.0000006Z Secret:      [1;3;mREDACTED[0m
+2026-11-30T14:28:10.0000007Z RuleID:      generic-api-key
+2026-11-30T14:28:10.0000008Z Entropy:     4.756618
+2026-11-30T14:28:10.0000009Z File:        backend/application.properties
+2026-11-30T14:28:10.0000010Z Line:        2
+2026-11-30T14:28:10.0000011Z Commit:      4634fed225f2ebed841d113c878b10c7853d27af
+2026-11-30T14:28:10.0000012Z Author:      Test
+2026-11-30T14:28:10.0000013Z Email:       test@example.com
+2026-11-30T14:28:10.0000014Z Date:        2026-11-30T16:37:09Z
+2026-11-30T14:28:10.0000015Z Fingerprint: 4634fed225f2ebed841d113c878b10c7853d27af:backend/application.properties:generic-api-key:2
+2026-11-30T14:28:10.0000016Z 
+2026-11-30T14:28:10.0000017Z [90m5:37PM[0m [32mINF[0m [1m1 commits scanned.[0m
+2026-11-30T14:28:10.0000018Z [90m5:37PM[0m [32mINF[0m [1mscanned ~116 bytes (116 bytes) in 221ms[0m
+2026-11-30T14:28:10.0000019Z [90m5:37PM[0m [33mWRN[0m [1mleaks found: 1[0m
+2026-11-30T14:28:10.0000020Z ##[error]Process completed with exit code 1.

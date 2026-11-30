@@ -1,0 +1,48 @@
+﻿2026-11-30T14:28:10.0000001Z ##[group]Run ./mvnw -B verify
+2026-11-30T14:28:10.0000002Z [36;1m./mvnw -B verify[0m
+2026-11-30T14:28:10.0000003Z shell: /usr/bin/bash -e {0}
+2026-11-30T14:28:10.0000004Z ##[endgroup]
+2026-11-30T14:28:10.0000005Z [ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 2.251 s <<< FAILURE! -- in se.kommunfix.health.HealthEndpointTest
+2026-11-30T14:28:10.0000006Z [ERROR] se.kommunfix.health.HealthEndpointTest.getApiHealthReturnsStatusOk -- Time elapsed: 1.003 s <<< FAILURE!
+2026-11-30T14:28:10.0000007Z java.lang.AssertionError: 
+2026-11-30T14:28:10.0000008Z status
+2026-11-30T14:28:10.0000009Z Expected: ok
+2026-11-30T14:28:10.0000010Z      got: okk
+2026-11-30T14:28:10.0000011Z 
+2026-11-30T14:28:10.0000012Z 	at org.springframework.test.json.JsonComparator.assertIsMatch(JsonComparator.java:50)
+2026-11-30T14:28:10.0000013Z 	at org.springframework.test.web.servlet.result.ContentResultMatchers.lambda$json$9(ContentResultMatchers.java:261)
+2026-11-30T14:28:10.0000014Z 	at org.springframework.test.web.servlet.MockMvc$1.andExpect(MockMvc.java:214)
+2026-11-30T14:28:10.0000015Z 	at se.kommunfix.health.HealthEndpointTest.getApiHealthReturnsStatusOk(HealthEndpointTest.java:26)
+2026-11-30T14:28:10.0000016Z 	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+2026-11-30T14:28:10.0000017Z 	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+2026-11-30T14:28:10.0000018Z 	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+2026-11-30T14:28:10.0000019Z 
+2026-11-30T14:28:10.0000020Z [INFO] Running se.kommunfix.architecture.ArchitectureTest
+2026-11-30T14:28:10.0000021Z 2026-11-30T17:36:23.527+01:00  INFO 33444 --- [kommunfix-backend] [           main] com.tngtech.archunit.core.PluginLoader   : Detected Java version 25.0.5.1
+2026-11-30T14:28:10.0000022Z [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.146 s -- in se.kommunfix.architecture.ArchitectureTest
+2026-11-30T14:28:10.0000023Z [INFO] Running se.kommunfix.architecture.ArchitectureRulesTest
+2026-11-30T14:28:10.0000024Z [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.613 s -- in se.kommunfix.architecture.ArchitectureRulesTest
+2026-11-30T14:28:10.0000025Z [INFO] 
+2026-11-30T14:28:10.0000026Z [INFO] Results:
+2026-11-30T14:28:10.0000027Z [INFO] 
+2026-11-30T14:28:10.0000028Z [ERROR] Failures: 
+2026-11-30T14:28:10.0000029Z [ERROR]   HealthEndpointTest.getApiHealthReturnsStatusOk:26 status
+2026-11-30T14:28:10.0000030Z Expected: ok
+2026-11-30T14:28:10.0000031Z      got: okk
+2026-11-30T14:28:10.0000032Z 
+2026-11-30T14:28:10.0000033Z [INFO] 
+2026-11-30T14:28:10.0000034Z [ERROR] Tests run: 11, Failures: 1, Errors: 0, Skipped: 0
+2026-11-30T14:28:10.0000035Z [INFO] 
+2026-11-30T14:28:10.0000036Z [INFO] ------------------------------------------------------------------------
+2026-11-30T14:28:10.0000037Z [INFO] Reactor Summary for kommunfix 0.0.1-SNAPSHOT:
+2026-11-30T14:28:10.0000038Z [INFO] 
+2026-11-30T14:28:10.0000039Z [INFO] kommunfix-backend .................................. FAILURE [  9.278 s]
+2026-11-30T14:28:10.0000040Z [INFO] kommunfix .......................................... SKIPPED
+2026-11-30T14:28:10.0000041Z [INFO] ------------------------------------------------------------------------
+2026-11-30T14:28:10.0000042Z [INFO] BUILD FAILURE
+2026-11-30T14:28:10.0000043Z [INFO] ------------------------------------------------------------------------
+2026-11-30T14:28:10.0000044Z [INFO] Total time:  9.535 s
+2026-11-30T14:28:10.0000045Z [INFO] Finished at: 2026-11-30T17:36:25+01:00
+2026-11-30T14:28:10.0000046Z [INFO] ------------------------------------------------------------------------
+2026-11-30T14:28:10.0000047Z [ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project kommunfix-backend: There are test failures.
+2026-11-30T14:28:10.0000048Z ##[error]Process completed with exit code 1.

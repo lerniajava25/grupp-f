@@ -1,0 +1,32 @@
+﻿2026-11-30T14:28:51.4402737Z [INFO] Compiling 16 source files with javac [debug parameters release 25] to target/test-classes
+2026-11-30T14:28:51.8782327Z [INFO] -------------------------------------------------------------
+2026-11-30T14:28:51.8821721Z [ERROR] COMPILATION ERROR : 
+2026-11-30T14:28:51.8843764Z [INFO] -------------------------------------------------------------
+2026-11-30T14:28:51.8858739Z [ERROR] /home/runner/work/grupp-f/grupp-f/backend/src/test/java/se/kommunfix/health/HealthEndpointTest.java:[9,63] package org.springframework.boot.test.autoconfigure.web.servlet does not exist
+2026-11-30T14:28:51.8872314Z [ERROR] /home/runner/work/grupp-f/grupp-f/backend/src/test/java/se/kommunfix/health/HealthEndpointTest.java:[16,2] cannot find symbol
+2026-11-30T14:28:51.8873005Z   symbol: class AutoConfigureMockMvc
+2026-11-30T14:28:51.8873631Z [INFO] 2 errors 
+2026-11-30T14:28:51.8874012Z [INFO] -------------------------------------------------------------
+2026-11-30T14:28:51.8874459Z [INFO] ------------------------------------------------------------------------
+2026-11-30T14:28:51.8875218Z [INFO] Reactor Summary for kommunfix 0.0.1-SNAPSHOT:
+2026-11-30T14:28:51.8875536Z [INFO] 
+2026-11-30T14:28:51.8875853Z [INFO] kommunfix-backend .................................. FAILURE [  8.156 s]
+2026-11-30T14:28:51.8876304Z [INFO] kommunfix .......................................... SKIPPED
+2026-11-30T14:28:51.8876749Z [INFO] ------------------------------------------------------------------------
+2026-11-30T14:28:51.8877121Z [INFO] BUILD FAILURE
+2026-11-30T14:28:51.8877433Z [INFO] ------------------------------------------------------------------------
+2026-11-30T14:28:51.8877794Z [INFO] Total time:  11.710 s
+2026-11-30T14:28:51.8878077Z [INFO] Finished at: 2026-11-30T14:28:51Z
+2026-11-30T14:28:51.8878682Z [INFO] ------------------------------------------------------------------------
+2026-11-30T14:28:51.8879942Z [ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.16.0:testCompile (default-testCompile) on project kommunfix-backend: Compilation failure: Compilation failure: 
+2026-11-30T14:28:51.8881511Z [ERROR] /home/runner/work/grupp-f/grupp-f/backend/src/test/java/se/kommunfix/health/HealthEndpointTest.java:[9,63] package org.springframework.boot.test.autoconfigure.web.servlet does not exist
+2026-11-30T14:28:51.8882645Z [ERROR] /home/runner/work/grupp-f/grupp-f/backend/src/test/java/se/kommunfix/health/HealthEndpointTest.java:[16,2] cannot find symbol
+2026-11-30T14:28:51.8883266Z [ERROR]   symbol: class AutoConfigureMockMvc
+2026-11-30T14:28:51.8883581Z [ERROR] -> [Help 1]
+2026-11-30T14:28:51.8883815Z [ERROR] 
+2026-11-30T14:28:51.8884152Z [ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+2026-11-30T14:28:51.8884671Z [ERROR] Re-run Maven using the -X switch to enable full debug logging.
+2026-11-30T14:28:51.8885036Z [ERROR] 
+2026-11-30T14:28:51.8885461Z [ERROR] For more information about the errors and possible solutions, please read the following articles:
+2026-11-30T14:28:51.9287218Z [ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+2026-11-30T14:28:51.9301505Z ##[error]Process completed with exit code 1.

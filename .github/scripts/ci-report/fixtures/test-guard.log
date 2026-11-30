@@ -1,0 +1,11 @@
+﻿2026-11-30T14:28:10.0000001Z ##[group]Run set -euo pipefail
+2026-11-30T14:28:10.0000002Z [36;1mset -euo pipefail[0m
+2026-11-30T14:28:10.0000003Z shell: /usr/bin/bash -e {0}
+2026-11-30T14:28:10.0000004Z ##[endgroup]
+2026-11-30T14:28:10.0000005Z [36;1mecho "Existing test files modified, deleted or moved in this PR:"[0m
+2026-11-30T14:28:10.0000006Z [36;1mecho "::error::Existing tests were changed. Change the production code instead (AGENTS.md)."[0m
+2026-11-30T14:28:10.0000007Z Existing test files modified, deleted or moved in this PR:
+2026-11-30T14:28:10.0000008Z   - backend/src/test/java/se/kommunfix/health/HealthEndpointTest.java
+2026-11-30T14:28:10.0000009Z   - frontend/src/App.test.tsx
+2026-11-30T14:28:10.0000010Z ##[error]Existing tests were changed. Change the production code instead (AGENTS.md). If a requirement really changed, a human must add the label 'tests-change-approved'.
+2026-11-30T14:28:10.0000011Z ##[error]Process completed with exit code 1.
