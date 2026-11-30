@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { parseJobLog } from "./parse-log.mjs";
 import { summarizeCheckRuns, overallState, decideAction } from "./checks.mjs";
 import { MARKER, renderComment } from "./report.mjs";
+import { toPrNumber, toCommitSha } from "./input.mjs";
 
 const API = process.env.GITHUB_API_URL ?? "https://api.github.com";
 const TOKEN = process.env.GITHUB_TOKEN;
@@ -60,11 +61,15 @@ async function findPullRequest(opts) {
   const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
   const run = event.workflow_run;
   if (!run) throw new Error("Not a workflow_run event and no --pr given.");
-  const number = run.pull_requests?.[0]?.number;
-  if (number) return gh(`/repos/${REPO}/pulls/${number}`);
+  // Event file data is untrusted: validate it before it is used in any URL.
+  const headSha = toCommitSha(run.head_sha);
+  const rawNumber = run.pull_requests?.[0]?.number;
+  if (rawNumber !== undefined && rawNumber !== null) {
+    return gh(`/repos/${REPO}/pulls/${toPrNumber(rawNumber)}`);
+  }
   // Fork PRs have no pull_requests entry: match open PRs on the head commit.
   const open = await paginate(`/repos/${REPO}/pulls?state=open`);
-  return open.find((p) => p.head.sha === run.head_sha) ?? null;
+  return open.find((p) => p.head.sha === headSha) ?? null;
 }
 
 async function fetchLog(jobId) {
