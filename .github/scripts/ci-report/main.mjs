@@ -6,7 +6,13 @@
 //               node .github/scripts/ci-report/main.mjs --pr 7 --dry-run
 import { readFileSync } from "node:fs";
 import { parseJobLog } from "./parse-log.mjs";
-import { summarizeCheckRuns, overallState, decideAction } from "./checks.mjs";
+import {
+  summarizeRequiredChecks,
+  overallState,
+  decideAction,
+  shouldWaitForCodeScanning,
+  codeScanningFinding,
+} from "./checks.mjs";
 import { MARKER, renderComment } from "./report.mjs";
 import { toPrNumber, toCommitSha } from "./input.mjs";
 
@@ -14,6 +20,10 @@ const API = process.env.GITHUB_API_URL ?? "https://api.github.com";
 const TOKEN = process.env.GITHUB_TOKEN;
 const REPO = process.env.GITHUB_REPOSITORY;
 const BOT_LOGIN = "github-actions[bot]";
+// The code scanning result can arrive after the codeql job: wait up to ~5 minutes for it.
+const POLL_ATTEMPTS = 20;
+const POLL_INTERVAL_MS = 15_000;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function args(argv) {
   const out = { dryRun: false };
@@ -103,11 +113,19 @@ async function main() {
     }
   }
 
-  const runs = await paginate(`/repos/${REPO}/commits/${headSha}/check-runs?filter=all`, (r) => r.check_runs);
-  const checks = summarizeCheckRuns(runs);
+  const fetchChecks = async () =>
+    summarizeRequiredChecks(await paginate(`/repos/${REPO}/commits/${headSha}/check-runs?filter=all`, (r) => r.check_runs));
+  let checks = await fetchChecks();
+  for (let attempt = 1; shouldWaitForCodeScanning(checks) && attempt <= POLL_ATTEMPTS; attempt++) {
+    console.log(`Waiting for the code scanning check (${attempt}/${POLL_ATTEMPTS})…`);
+    await sleep(POLL_INTERVAL_MS);
+    checks = await fetchChecks();
+  }
   for (const check of checks) {
     check.findings = [];
-    if (check.state === "failure" && check.jobId) {
+    if (check.state === "failure" && check.codeScanning) {
+      check.findings = [codeScanningFinding(check)];
+    } else if (check.state === "failure" && check.jobId) {
       const log = await fetchLog(check.jobId);
       if (log) check.findings = parseJobLog(check.name, log);
     }

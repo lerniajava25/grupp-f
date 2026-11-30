@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch: # run manually, e.g. to refresh the baseline on main
   schedule:
     - cron: "17 4 * * 1" # weekly, catches newly published queries
 
@@ -12,7 +13,8 @@ permissions:
 
 concurrency:
   group: codeql-${{ github.ref }}
-  cancel-in-progress: true
+  # Only superseded PR runs are cancelled; pushes to main always finish (CodeQL baseline).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   codeql:

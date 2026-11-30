@@ -22,6 +22,7 @@ jobs:
     name: ci-report
     if: github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'pull_request_target'
     runs-on: ubuntu-latest
+    timeout-minutes: 10 # includes waiting up to ~5 min for the code scanning check
     permissions:
       actions: read # job logs
       checks: read # check runs for the PR's head commit
