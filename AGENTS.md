@@ -44,7 +44,7 @@ arrive.
 
 | Part | Where | Notes |
 |------|-------|-------|
-| Backend API | `backend/` | Spring Boot 3.5, Java 25. Built via the root `pom.xml` aggregator and root Maven wrapper. Deps today: web, validation, actuator. |
+| Backend API | `backend/` | Spring Boot 3.5, Java 25. The root `pom.xml` is its parent (inherits `spring-boot-starter-parent`) and enforces Java 25 and the wrapper's Maven version with `maven-enforcer-plugin` before anything compiles. Built with the root Maven wrapper. Deps today: web, validation, actuator. |
 | Frontend | `frontend/` | React + Vite + TypeScript (chosen by the frontend owner). Tests: Vitest + Testing Library (`npm test`). |
 | Database | `docker-compose.yml` → `db` | `postgis/postgis`. Schema/migrations not decided yet. |
 | Object storage | `docker-compose.yml` → `garage` | Garage S3. Setup: `infra/garage/README.md`. |
