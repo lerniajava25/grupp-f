@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit configuration. Docs: https://docs.coderabbit.ai/reference/configuration
+#
+# Automatic reviews are disabled: CI is this repo's merge gate (see AGENTS.md §7).
+# A review can still be requested by hand on any PR with `@coderabbitai review`.
+reviews:
+  auto_review:
+    enabled: false
