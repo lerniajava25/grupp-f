@@ -129,7 +129,7 @@ general required human review, which is exactly why the checks are strict.
 
 | Required check | Workflow | What it enforces |
 |----------------|----------|------------------|
-| `ci` | `ci.yml` | `./mvnw verify` from the root: tests, ArchUnit rules, Spotless (google-java-format), SpotBugs (Max effort, Medium threshold), JaCoCo ≥ 80% line coverage |
+| `ci` | `ci.yml` | `./mvnw verify` from the root: tests, ArchUnit rules, Spotless (google-java-format), SpotBugs (Max effort, Medium threshold), JaCoCo ≥ 80% line coverage; repo hygiene (no tracked `.idea/`, frontend in `frontend/`); `node:test` tests for `.github/scripts/` |
 | `frontend` | `ci.yml` | `npm ci` + lint/test/build once `frontend/package.json` exists (no-op until then) |
 | `codeql` | `codeql.yml` | CodeQL Java analysis (`security-and-quality`); fails on any error/warning finding |
 | `gitleaks` | `gitleaks.yml` | No secrets anywhere in the git history |
@@ -140,6 +140,16 @@ Architecture rules (ArchUnit, run by `ci`):
 - Controllers must not access repositories directly; they go through services.
 - Only `se.kommunfix.ai` may depend on Spring AI (`org.springframework.ai..`).
 - No dependency cycles between service packages (`se.kommunfix.<service>`).
+
+### CI report comment
+
+When a required check fails on a PR, the `ci-report` workflow posts **one** sticky comment that
+explains every failure in Swedish (check, file/line, why, how to fix) and ends with a copy-paste
+English prompt for an AI agent. It is updated on every run and replaced by
+"✅ Allt grönt – klicka Squash and merge" when all checks pass. It runs on `workflow_run`, only
+reads job logs through the API and never checks out or executes PR code. The parser lives in
+`.github/scripts/ci-report/` and is tested with `node --test ".github/scripts/**/*.test.mjs"`
+(sample logs in `fixtures/`); new failure types are added test-first with a real log sample.
 
 ### Never weaken or skip checks to get green
 
