@@ -1,0 +1,51 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "CodeQL",
+          "semanticVersion": "2.27.6",
+          "rules": []
+        },
+        "extensions": [
+          {
+            "name": "codeql-action/pr-diff-range",
+            "semanticVersion": "0.0.0",
+            "rules": []
+          },
+          {
+            "name": "codeql/java-queries",
+            "semanticVersion": "1.12.2+ddc0325ff08acb437bfaf503904ab96360fb169a",
+            "rules": []
+          },
+          {
+            "name": "codeql/java-all",
+            "semanticVersion": "9.3.6+ddc0325ff08acb437bfaf503904ab96360fb169a",
+            "rules": []
+          },
+          {
+            "name": "codeql/threat-models",
+            "semanticVersion": "1.1.3+ddc0325ff08acb437bfaf503904ab96360fb169a",
+            "rules": []
+          },
+          {
+            "name": "codeql/javascript-queries",
+            "semanticVersion": "2.5.2+ddc0325ff08acb437bfaf503904ab96360fb169a",
+            "rules": []
+          },
+          {
+            "name": "codeql/javascript-all",
+            "semanticVersion": "3.0.2+ddc0325ff08acb437bfaf503904ab96360fb169a",
+            "rules": []
+          }
+        ]
+      },
+      "automationDetails": {
+        "id": ".github/workflows/codeql.yml:codeql/"
+      },
+      "results": []
+    }
+  ]
+}
