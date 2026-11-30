@@ -3,6 +3,8 @@ import { MapContainer, TileLayer, Marker, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import "./App.css";
 
+const unusedDemo = 42;
+
 type Position = {
   lat: number;
   lng: number;
