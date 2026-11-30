@@ -1,0 +1,22 @@
+[
+  {
+    "number": 2,
+    "state": "open",
+    "dismissed_reason": null,
+    "dismissed_comment": null,
+    "rule": {
+      "id": "js/xss-through-dom",
+      "security_severity_level": "high"
+    },
+    "most_recent_instance": {
+      "ref": "refs/pull/18/merge",
+      "location": {
+        "path": "frontend/src/App.tsx",
+        "start_line": 122,
+        "end_line": 122,
+        "start_column": 35,
+        "end_column": 40
+      }
+    }
+  }
+]
