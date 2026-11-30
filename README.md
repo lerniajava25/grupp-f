@@ -112,6 +112,7 @@ More detail, including the development rules, is in [AGENTS.md](AGENTS.md).
 ## Quick start
 
 **Prerequisites:** IntelliJ IDEA (Community or Ultimate), JDK 25, Docker with Docker Compose v2.
+The build checks this: on an older JDK it stops immediately with "Java 25 krävs, du har …".
 Maven comes via the wrapper (`./mvnw`), so there is nothing else to install.
 
 ### Open in IntelliJ
@@ -159,7 +160,7 @@ curl http://localhost:8080/api/health  # → {"status":"ok"}
 ## Repository layout
 
 ```
-pom.xml             Root Maven aggregator (modules: backend)
+pom.xml             Root Maven parent + aggregator (modules: backend); enforces Java 25
 mvnw, .mvn/         Maven wrapper, run from the repo root
 .run/               Shared IntelliJ run configurations (Backend, All tests)
 backend/            Spring Boot 3 (Java 25), package se.kommunfix
