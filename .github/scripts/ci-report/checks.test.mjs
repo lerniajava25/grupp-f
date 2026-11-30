@@ -65,11 +65,11 @@ test("overallState: failure beats pending beats success", () => {
   assert.equal(overallState(s("success", "success", "success", "success", "success")), "success");
 });
 
-test("decideAction: one sticky comment, created only on failure", () => {
+test("decideAction: every PR gets one sticky comment (created once, then updated)", () => {
   assert.equal(decideAction("failure", false), "create");
   assert.equal(decideAction("failure", true), "update");
   assert.equal(decideAction("pending", true), "update");
-  assert.equal(decideAction("pending", false), "none");
+  assert.equal(decideAction("pending", false), "create");
   assert.equal(decideAction("success", true), "update");
-  assert.equal(decideAction("success", false), "none");
+  assert.equal(decideAction("success", false), "create");
 });

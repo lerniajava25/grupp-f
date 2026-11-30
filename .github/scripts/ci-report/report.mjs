@@ -136,7 +136,7 @@ export function renderComment({ pr, checks }) {
   const title =
     overall === "failure"
       ? "## ❌ " + failed.length + " av " + checks.length + " kontroller misslyckades"
-      : "## ⏳ Kontrollerna körs (" + done + " av " + checks.length + " klara)";
+      : "## ⏳ Kontrollerna körs…";
   const sha = pr.headSha ? " · commit " + codeSpan(pr.headSha.slice(0, 7)) : "";
   const intro = "PR #" + pr.number + sha + " · den här kommentaren uppdateras automatiskt vid varje körning.";
   const rows = checks.map((c) => {
@@ -147,7 +147,16 @@ export function renderComment({ pr, checks }) {
 
   const head = [MARKER, title, intro, table].join("\n\n");
   if (overall !== "failure") {
-    return head + "\n\nInga fel hittills. Kommentaren byts mot ett grönt besked när alla kontroller är klara.\n";
+    const names = (list) => list.map((c) => codeSpan(c.name)).join(", ") || "–";
+    const finished = checks.filter((c) => c.state === "success");
+    const waiting = checks.filter((c) => c.state !== "success");
+    return (
+      head +
+      "\n\n**Klara:** " + names(finished) +
+      "\n\n**Väntar på:** " + names(waiting) +
+      "\n\nInga fel hittills (" + done + " av " + checks.length + " klara). " +
+      "Kommentaren byts mot ett grönt besked när alla kontroller är klara.\n"
+    );
   }
 
   // Fit within GitHub's limit; the prompt (ending with the AGENTS.md rule) must always survive.
