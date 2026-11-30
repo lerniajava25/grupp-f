@@ -51,7 +51,6 @@ const code = (s) => {
   return `${fence}${pad}${text}${pad}${fence}`;
 };
 const where = (file, line) => (line ? `${file}:${line}` : file);
-const mvnContent = (line) => line.replace(/^\[(?:ERROR|WARNING|INFO)\] ?/, "");
 // setup-node's problem matchers prefix ESLint/tsc output lines with "##[error]" in the raw log.
 const stripAnnotation = (line) => line.replace(/^##\[(?:error|warning|notice)\]/, "");
 const pct = (ratio) => `${Math.round(Number(ratio) * 100)} %`;
