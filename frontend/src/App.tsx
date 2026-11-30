@@ -52,6 +52,9 @@ function App() {
       return;
     }
 
+    // Free the previous preview before creating a new one.
+    if (image) URL.revokeObjectURL(image);
+
     const imageUrl = URL.createObjectURL(file);
     setImage(imageUrl);
   }
@@ -101,6 +104,7 @@ function App() {
                       setTitle("");
                       setCategory("");
                       setDescription("");
+                      if (image) URL.revokeObjectURL(image);
                       setImage(null);
                     }}
                 >
