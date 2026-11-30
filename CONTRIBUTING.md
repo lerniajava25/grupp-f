@@ -41,6 +41,8 @@ Breaking changes: add `!` after the type (`feat!: …`) and explain in the body.
 6. **Merge when all required checks pass:** `ci`, `frontend`, `codeql`, `gitleaks`, `test-guard`
    (details in [AGENTS.md §7](AGENTS.md#7-quality-gates-and-merging)). CI is the merge gate, so no
    general review is required.
+   If a check fails, read the **CI report comment** on the PR: it explains each failure in Swedish
+   and ends with a prompt you can paste into an AI agent.
 7. **Exception: changes in another member's area need that member's approval** (an approving review
    on the PR). See the ownership areas in [AGENTS.md §7](AGENTS.md#ownership-areas).
 8. **Never weaken or skip checks to get green:** no skipping, disabling, lowering thresholds, adding

@@ -1,0 +1,27 @@
+﻿2026-11-29T18:09:11.6892636Z ##[group]Run count=$(jq '[.runs[].results[] | select((.level // "warning") == "error" or (.level // "warning") == "warning")] | length' sarif-results/*.sarif)
+2026-11-29T18:09:11.6893444Z [36;1mcount=$(jq '[.runs[].results[] | select((.level // "warning") == "error" or (.level // "warning") == "warning")] | length' sarif-results/*.sarif)[0m
+2026-11-29T18:09:11.6894562Z [36;1mjq -r '.runs[].results[] | select((.level // "warning") == "error" or (.level // "warning") == "warning") | "\(.level // "warning"): \(.ruleId) \(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine) \(.message.text)"' sarif-results/*.sarif[0m
+2026-11-29T18:09:11.6895433Z [36;1mecho "CodeQL findings (error/warning): $count"[0m
+2026-11-29T18:09:11.6895698Z [36;1mtest "$count" -eq 0[0m
+2026-11-29T18:09:11.6931168Z shell: /usr/bin/bash -e {0}
+2026-11-29T18:09:11.6931606Z env:
+2026-11-29T18:09:11.6931950Z   CODEQL_ACTION_JOB_RUN_UUID: 361e2af9-cb4b-434a-95aa-5afa713bb3d4
+2026-11-29T18:09:11.6932273Z   CODEQL_ACTION_FEATURE_MULTI_LANGUAGE: false
+2026-11-29T18:09:11.6932528Z   CODEQL_ACTION_FEATURE_SANDWICH: false
+2026-11-29T18:09:11.6932766Z   CODEQL_ACTION_FEATURE_SARIF_COMBINE: true
+2026-11-29T18:09:11.6933011Z   CODEQL_ACTION_FEATURE_WILL_UPLOAD: true
+2026-11-29T18:09:11.6933245Z   CODEQL_ACTION_VERSION: 4.39.5
+2026-11-29T18:09:11.6933463Z   CODEQL_ACTION_INIT_HAS_RUN: true
+2026-11-29T18:09:11.6933749Z   CODEQL_ACTION_ANALYSIS_KEY: .github/workflows/codeql.yml:codeql
+2026-11-29T18:09:11.6934074Z   CODEQL_WORKFLOW_STARTED_AT: 2026-11-29T18:07:47.663Z
+2026-11-29T18:09:11.6934331Z   CODEQL_ACTION_HAS_SET_UP_CODEQL: true
+2026-11-29T18:09:11.6934542Z   CODEQL_RAM: 14569
+2026-11-29T18:09:11.6934712Z   CODEQL_THREADS: 4
+2026-11-29T18:09:11.6934936Z   CODEQL_EXTRACTOR_JAVA_OPTION_MINIMIZE_DEPENDENCY_JARS: true
+2026-11-29T18:09:11.6935249Z   CODEQL_ACTION_SARIF_RESULTS_OUTPUT_DIR: sarif-results
+2026-11-29T18:09:11.6935656Z   CODEQL_UPLOAD_SARIF__LANGUAGE_JAVA_KOTLIN__CODEQL: CODEQL_UPLOAD_SARIF__LANGUAGE_JAVA_KOTLIN__CODEQL
+2026-11-29T18:09:11.6936062Z   CODEQL_ACTION_ANALYZE_DID_COMPLETE_SUCCESSFULLY: true
+2026-11-29T18:09:11.6936316Z ##[endgroup]
+2026-11-29T18:09:11.7278766Z warning: java/deprecated-call backend/src/test/java/se/kommunfix/health/HealthEndpointTest.java:25 Invoking [ContentResultMatchers.json](1) should be avoided because it has been deprecated.
+2026-11-29T18:09:11.7281862Z CodeQL findings (error/warning): 1
+2026-11-29T18:09:11.7296781Z ##[error]Process completed with exit code 1.

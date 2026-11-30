@@ -1,0 +1,46 @@
+name: ci-report
+
+# Posts ONE sticky PR comment explaining every failed required check (in Swedish, with an English
+# prompt for an AI agent), and replaces it with a green message when everything passes.
+#
+# SECURITY: workflow_run runs with a write token, so this job must never check out or execute PR
+# code. It checks out only the default branch's copy of .github/scripts/ci-report and reads check
+# runs and job logs through the GitHub API. Log text is treated as untrusted data.
+on:
+  workflow_run:
+    workflows: [ci, codeql, gitleaks, test-guard]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: ci-report-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  ci-report:
+    name: ci-report
+    if: github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'pull_request_target'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read # job logs
+      checks: read # check runs for the PR's head commit
+      contents: read
+      issues: write # PR comments use the issues API
+      pull-requests: write
+    steps:
+      - name: Check out trusted scripts (default branch only, never the PR)
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts/ci-report
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      - name: Post or update the CI report comment
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/ci-report/main.mjs

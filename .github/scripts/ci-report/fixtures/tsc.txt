@@ -1,0 +1,12 @@
+﻿2026-11-30T14:28:10.0000001Z ##[group]Run npm run build
+2026-11-30T14:28:10.0000002Z [36;1mnpm run build[0m
+2026-11-30T14:28:10.0000003Z shell: /usr/bin/bash -e {0}
+2026-11-30T14:28:10.0000004Z ##[endgroup]
+2026-11-30T14:28:10.0000005Z 
+2026-11-30T14:28:10.0000006Z > kommunfix-frontend@0.0.0 build
+2026-11-30T14:28:10.0000007Z > tsc -b && vite build
+2026-11-30T14:28:10.0000008Z 
+2026-11-30T14:28:10.0000009Z src/App.tsx(2,1): error TS6133: 'L' is declared but its value is never read.
+2026-11-30T14:28:10.0000010Z src/App.tsx(3,7): error TS2322: Type 'string' is not assignable to type 'number'.
+2026-11-30T14:28:10.0000011Z src/App.tsx(3,7): error TS6133: 'unused' is declared but its value is never read.
+2026-11-30T14:28:10.0000012Z ##[error]Process completed with exit code 2.

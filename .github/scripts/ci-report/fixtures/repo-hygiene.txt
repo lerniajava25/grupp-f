@@ -1,0 +1,8 @@
+﻿2026-11-30T14:29:00.0000001Z ##[group]Run bash .github/scripts/repo-hygiene.sh
+2026-11-30T14:29:00.0000002Z [36;1mbash .github/scripts/repo-hygiene.sh[0m
+2026-11-30T14:29:00.0000003Z shell: /usr/bin/bash -e {0}
+2026-11-30T14:29:00.0000004Z ##[endgroup]
+2026-11-30T14:29:00.0000005Z ##[error]repo-hygiene: tracked IDE file: .idea/misc.xml
+2026-11-30T14:29:00.0000006Z ##[error]repo-hygiene: package.json outside frontend/: kommunfix-frontend/package.json
+2026-11-30T14:29:00.0000007Z ##[error]repo-hygiene: missing frontend/package.json
+2026-11-30T14:29:00.0000008Z ##[error]Process completed with exit code 1.

@@ -30,6 +30,21 @@ jobs:
       - name: ./mvnw verify (repo root, all modules, all quality gates)
         run: ./mvnw -B verify
 
+      # The steps below also run when an earlier step failed, so one run reports every problem.
+      # The job still fails if any step failed.
+      - name: Repository hygiene (no tracked .idea, frontend lives in frontend/)
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/repo-hygiene.sh
+
+      - uses: actions/setup-node@v7
+        if: ${{ !cancelled() }}
+        with:
+          node-version: lts/*
+
+      - name: Test CI scripts (node:test)
+        if: ${{ !cancelled() }}
+        run: node --test ".github/scripts/**/*.test.mjs"
+
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@v7

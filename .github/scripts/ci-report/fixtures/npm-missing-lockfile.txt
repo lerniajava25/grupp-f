@@ -1,0 +1,11 @@
+﻿2026-11-30T14:28:10.0000001Z ##[group]Run npm ci
+2026-11-30T14:28:10.0000002Z [36;1mnpm ci[0m
+2026-11-30T14:28:10.0000003Z shell: /usr/bin/bash -e {0}
+2026-11-30T14:28:10.0000004Z ##[endgroup]
+2026-11-30T14:28:10.0000005Z npm error code EUSAGE
+2026-11-30T14:28:10.0000006Z npm error
+2026-11-30T14:28:10.0000007Z npm error The `npm ci` command can only install with an existing package-lock.json or
+2026-11-30T14:28:10.0000008Z npm error npm-shrinkwrap.json with lockfileVersion >= 1. Run an install with npm@5 or
+2026-11-30T14:28:10.0000009Z npm error later to generate a package-lock.json file, then try again.
+2026-11-30T14:28:10.0000010Z npm error
+2026-11-30T14:28:10.0000011Z ##[error]Process completed with exit code 1.
