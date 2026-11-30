@@ -27,10 +27,10 @@ contact, and municipalities receive structured, well-described reports.
 ## Architecture
 
 A Spring Boot backend organised into clearly separated services (packages under `se.kommunfix`),
-a frontend whose stack is not decided yet, PostGIS for data and geography, and Garage for images.
+a React + Vite + TypeScript frontend, PostGIS for data and geography, and Garage for images.
 
 ```
- Browser ──▶ frontend/ (stack TBD) ──/api/...──▶ backend/ (Spring Boot, se.kommunfix)
+ Browser ──▶ frontend/ (React + Vite) ──/api/...──▶ backend/ (Spring Boot, se.kommunfix)
 
  Backend services and what they talk to:
 
@@ -65,7 +65,7 @@ More detail, including the development rules, is in [AGENTS.md](AGENTS.md).
 | Database | PostgreSQL + PostGIS |
 | Image storage | Garage (S3-compatible) |
 | AI | Spring AI (model/provider TBD, should be free) |
-| Frontend | **TBD.** The frontend owner chooses the stack (incl. map library) |
+| Frontend | React + Vite + TypeScript, Leaflet maps; tests with Vitest + Testing Library |
 | CI/CD | GitHub Actions |
 | Local dev | Docker Compose |
 
@@ -163,7 +163,7 @@ pom.xml             Root Maven aggregator (modules: backend)
 mvnw, .mvn/         Maven wrapper, run from the repo root
 .run/               Shared IntelliJ run configurations (Backend, All tests)
 backend/            Spring Boot 3 (Java 25), package se.kommunfix
-frontend/           Empty on purpose. The frontend owner chooses the stack
+frontend/           React + Vite + TypeScript (npm ci, npm run lint, npm test, npm run build)
 infra/garage/       Garage config + bucket setup guide
 docker-compose.yml  PostGIS + Garage for local development
 .env.example        Template for local config (no real secrets)
