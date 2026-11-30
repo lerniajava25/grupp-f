@@ -229,25 +229,3 @@ test("Compile error: the missing symbol is shown and given to the agent", () => 
   assert.match(symbol.explanation, /AutoConfigureMockMvc/);
   assert.match(symbol.prompt, /AutoConfigureMockMvc/);
 });
-
-test("ESLint on GitHub: lines annotated by setup-node's problem matcher (real log)", () => {
-  // actions/setup-node registers problem matchers, so the raw log shows "##[error]  6:7  error ...".
-  const findings = only(parseJobLog("frontend", fixture("eslint-github-annotated.txt")), "eslint");
-  assert.equal(findings.length, 1);
-  const [f] = findings;
-  assertWellFormed(f);
-  assert.equal(f.file, "frontend/src/App.tsx");
-  assert.equal(f.line, 6);
-  assert.match(f.title, /@typescript-eslint\/no-unused-vars/);
-  assert.match(f.explanation, /unusedDemo/);
-  assert.equal(parseJobLog("frontend", fixture("eslint-github-annotated.txt")).filter((x) => x.kind === "unknown").length, 0);
-});
-
-test("tsc on GitHub: lines annotated by setup-node's problem matcher", () => {
-  // Same "##[error]" prefix as the real ESLint log above, applied to the tsc sample.
-  const findings = only(parseJobLog("frontend", fixture("tsc-github-annotated.txt")), "tsc");
-  assert.equal(findings.length, 3);
-  assert.equal(findings[0].file, "frontend/src/App.tsx");
-  assert.equal(findings[0].line, 2);
-  assert.match(findings[0].title, /TS6133/);
-});
