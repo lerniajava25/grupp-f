@@ -6,8 +6,9 @@
 // (Security → Code scanning → Dismiss). The gate skips results matching such an alert by
 // rule + file + line on the analysed ref; everything else still fails.
 //
-// Usage: node gate.mjs [--repo owner/name --ref <git ref>] [--dismissed-file alerts.json] <sarif files>
-// With --repo/--ref and GITHUB_TOKEN set, dismissed alerts are read from the code scanning API.
+// Usage: node gate.mjs [--repo owner/name --ref <git ref> [--ref <base ref>]] [--dismissed-file alerts.json] <sarif files>
+// With --repo/--ref and GITHUB_TOKEN set, dismissed alerts are read from the code scanning API
+// for every given ref (the PR's merge ref may not be processed yet, so pass the base branch too).
 // Output lines ("warning: <rule> <file>:<line> <message>") are parsed by ci-report.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -69,6 +70,25 @@ export async function fetchDismissed({ repo, ref, token, fetchImpl = fetch }) {
   return dismissedFromAlerts(all);
 }
 
+/**
+ * Dismissed alerts for several refs (e.g. the PR's merge ref and its base branch), merged.
+ * The PR ref may not be processed yet when the gate runs; a dismissal is per alert, so the base
+ * branch's dismissals apply too, still only to results with the same rule + file + line.
+ */
+export async function fetchDismissedForRefs({ repo, refs, token, fetchImpl = fetch }) {
+  const all = [];
+  for (const ref of [...new Set(refs ?? [])]) {
+    all.push(...(await fetchDismissed({ repo, ref, token, fetchImpl })));
+  }
+  const seen = new Set();
+  return all.filter((d) => {
+    const key = `${d.number}|${d.ruleId}|${d.path}|${d.line}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** Evaluates parsed SARIF documents -> { problems, dismissed, diffRestricted, failed }. */
 export function evaluateSarif(documents, { dismissed: dismissals = [] } = {}) {
   const problems = [];
@@ -126,11 +146,12 @@ export function formatReport({ problems, dismissed = [], diffRestricted }) {
   return lines;
 }
 
-function parseArgs(argv) {
-  const opts = { files: [] };
+/** CLI arguments; --ref may be repeated (e.g. the PR merge ref and the base branch). */
+export function parseArgs(argv) {
+  const opts = { refs: [], files: [] };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--repo") opts.repo = argv[++i];
-    else if (argv[i] === "--ref") opts.ref = argv[++i];
+    else if (argv[i] === "--ref") opts.refs.push(argv[++i]);
     else if (argv[i] === "--dismissed-file") opts.dismissedFile = argv[++i];
     else opts.files.push(argv[i]);
   }
@@ -145,7 +166,7 @@ async function main(argv) {
   }
   const dismissed = opts.dismissedFile
     ? dismissedFromAlerts(JSON.parse(readFileSync(opts.dismissedFile, "utf8")))
-    : await fetchDismissed({ repo: opts.repo, ref: opts.ref, token: process.env.GITHUB_TOKEN });
+    : await fetchDismissedForRefs({ repo: opts.repo, refs: opts.refs, token: process.env.GITHUB_TOKEN });
   const result = evaluateSarif(
     opts.files.map((file) => JSON.parse(readFileSync(file, "utf8"))),
     { dismissed },
