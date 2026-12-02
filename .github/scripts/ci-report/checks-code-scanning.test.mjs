@@ -32,7 +32,7 @@ const job = (id, name, conclusion = "success", status = "completed") => ({
   app: { slug: "github-actions" },
 });
 const allJobs = (overrides = {}) =>
-  ["ci", "frontend", "codeql", "gitleaks", "test-guard"].map((name, i) => {
+  ["ci", "frontend", "codeql", "gitleaks", "test-guard", "migration-guard"].map((name, i) => {
     const [conclusion, status] = overrides[name] ?? ["success", "completed"];
     return job(i + 1, name, conclusion, status);
   });
@@ -65,10 +65,10 @@ test("a 'CodeQL' check from another app is ignored, and the codeql job is not mi
   assert.equal(summarizeCodeScanning([fake, ...allJobs()]).state, "missing");
 });
 
-test("summarizeRequiredChecks: the five jobs plus the code scanning check", () => {
+test("summarizeRequiredChecks: the six jobs plus the code scanning check", () => {
   const checks = summarizeRequiredChecks([...allJobs(), codeScanningRun("completed", "neutral")]);
-  assert.deepEqual(checks.map((c) => c.name), ["ci", "frontend", "codeql", "gitleaks", "test-guard", "CodeQL"]);
-  assert.equal(checks[5].codeScanning, true);
+  assert.deepEqual(checks.map((c) => c.name), ["ci", "frontend", "codeql", "gitleaks", "test-guard", "migration-guard", "CodeQL"]);
+  assert.equal(checks[6].codeScanning, true);
   assert.equal(overallState(checks), "success");
 });
 

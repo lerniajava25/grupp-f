@@ -380,6 +380,44 @@ function repoHygiene(lines) {
       });
       continue;
     }
+    m = l.match(/repo-hygiene: H2 dependency in (.+):(\d+)$/);
+    if (m) {
+      const [, file, line] = m;
+      findings.push({
+        kind: "h2-dependency",
+        title: "H2 får inte användas",
+        file,
+        line: Number(line),
+        explanation:
+          `${code(where(file, line))} lägger till H2 (${code("com.h2database")}). Projektet testar aldrig mot en ` +
+          "minnesdatabas: H2 saknar PostGIS och beter sig annorlunda än PostgreSQL, så testerna kan bli gröna " +
+          "trots att koden inte fungerar mot den riktiga databasen.",
+        fix:
+          "Ta bort H2-beroendet. Repository- och integrationstester använder Testcontainers med den riktiga " +
+          "`postgis/postgis`-imagen (samma som i `docker-compose.yml`). Nya beroenden kräver mänskligt godkännande.",
+        prompt: `repo-hygiene: H2 is declared as a dependency in ${where(file, line)}. Remove it. Repository/integration tests must use Testcontainers with the real postgis/postgis image, never H2 or another in-memory database (AGENTS.md). Adding a dependency (e.g. Testcontainers) needs human approval.`,
+      });
+      continue;
+    }
+    m = l.match(/repo-hygiene: forbidden ddl-auto value '([\w-]+)' in (.+):(\d+)$/);
+    if (m) {
+      const [, value, file, line] = m;
+      findings.push({
+        kind: "ddl-auto",
+        title: `ddl-auto=${value} är förbjudet`,
+        file,
+        line: Number(line),
+        explanation:
+          `${code(where(file, line))} sätter Hibernates ${code("ddl-auto")} till ${code(value)}. Då skapar eller ` +
+          "ändrar Hibernate databasschemat själv, vid sidan av Flyway – schemat blir olika i olika miljöer och " +
+          "kan förstöra data.",
+        fix:
+          "Sätt `spring.jpa.hibernate.ddl-auto` till `validate` (eller `none`). Schemaändringar görs bara som en " +
+          "ny Flyway-migration i `backend/src/main/resources/db/migration`. Schemaändringar kräver mänskligt godkännande.",
+        prompt: `repo-hygiene: ${where(file, line)} sets Hibernate ddl-auto to ${value}. Set spring.jpa.hibernate.ddl-auto to validate (or none); schema changes go only through a new Flyway migration in backend/src/main/resources/db/migration (AGENTS.md; schema changes need human approval).`,
+      });
+      continue;
+    }
     if (/(?:repo-hygiene|frontend-check): missing frontend\/package\.json/.test(l)) {
       findings.push({
         kind: "missing-frontend-package-json",
@@ -751,6 +789,35 @@ function testGuard(lines) {
   ];
 }
 
+function migrationGuard(lines) {
+  const start = lines.findIndex((l) => l.startsWith("Existing migrations modified, deleted or renamed in this PR:"));
+  if (start < 0) return [];
+  const changes = [];
+  for (const l of lines.slice(start + 1)) {
+    const m = l.match(/^\s+- (.+)$/);
+    if (!m) break;
+    changes.push(m[1].trim());
+  }
+  const files = changes.map((c) => c.replace(/ \((?:modified|deleted|renamed to .*)\)$/, ""));
+  return [
+    {
+      kind: "migration-guard",
+      title: "migration-guard – befintliga migrationer har ändrats",
+      file: files[0],
+      explanation:
+        "PR:en ändrar, tar bort eller byter namn på Flyway-migrationer som redan finns på `main`. En migration " +
+        "som har körts får aldrig ändras: Flyway jämför checksummor och vägrar starta mot databaser som redan " +
+        "kört den gamla versionen, och olika miljöer får olika schema.",
+      fix:
+        "Återställ migrationerna (`git checkout origin/main -- <fil>`; en omdöpt fil: byt tillbaka namnet med " +
+        "`git mv`). Lägg rättelsen i en ny migration med nästa versionsnummer i " +
+        "`backend/src/main/resources/db/migration`. Det finns inget undantag – migration-guard kan inte godkännas bort.",
+      prompt: `migration-guard: existing Flyway migrations were modified, deleted or renamed (${changes.join("; ")}). Restore them exactly as on main (git checkout origin/main -- <file>; undo renames with git mv) and put the fix in a new migration with the next version number in backend/src/main/resources/db/migration. Applied migrations are immutable and there is no override. Schema changes need human approval.`,
+      details: changes.slice(0, MAX_DETAILS),
+    },
+  ];
+}
+
 function gitleaks(lines) {
   // Only RuleID/File/Line/Commit are read. Finding/Secret/Author/Email lines are never stored.
   const blocks = [];
@@ -859,4 +926,5 @@ const PARSERS = {
   codeql: [codeql],
   gitleaks: [gitleaks],
   "test-guard": [testGuard],
+  "migration-guard": [migrationGuard],
 };

@@ -1,7 +1,7 @@
 // Which checks gate a merge, and what the sticky comment should do about their state.
 
 /** The required status checks (job names). Keep in sync with the ruleset for main. */
-export const REQUIRED_CHECKS = ["ci", "frontend", "codeql", "gitleaks", "test-guard"];
+export const REQUIRED_CHECKS = ["ci", "frontend", "codeql", "gitleaks", "test-guard", "migration-guard"];
 
 const FAILED = new Set(["failure", "timed_out", "cancelled", "action_required", "startup_failure", "stale"]);
 
@@ -34,7 +34,7 @@ export function decideAction(overall, hasExisting) {
 
 // ---------------------------------------------------------------- code scanning check
 
-/** GitHub's code scanning result check, required by the ruleset next to the five jobs. */
+/** GitHub's code scanning result check, required by the ruleset next to the six jobs. */
 export const CODE_SCANNING_CHECK = { name: "CodeQL", app: "github-advanced-security" };
 
 // Same as GitHub's merge gate: neutral and skipped do not block.
@@ -54,7 +54,7 @@ export function summarizeCodeScanning(checkRuns) {
   return { ...base, state, url: latest.html_url, title: latest.output?.title ?? "" };
 }
 
-/** All checks the ruleset requires: the five jobs plus code scanning. */
+/** All checks the ruleset requires: the six jobs plus code scanning. */
 export function summarizeRequiredChecks(checkRuns) {
   return [...summarizeCheckRuns(checkRuns), summarizeCodeScanning(checkRuns)];
 }

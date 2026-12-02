@@ -1,0 +1,8 @@
+﻿2026-12-02T09:20:11.0000001Z ##[group]Run bash .github/scripts/repo-hygiene.sh
+2026-12-02T09:20:11.0000002Z [36;1mbash .github/scripts/repo-hygiene.sh[0m
+2026-12-02T09:20:11.0000003Z shell: /usr/bin/bash -e {0}
+2026-12-02T09:20:11.0000004Z ##[endgroup]
+2026-12-02T09:20:11.0000005Z ##[error]repo-hygiene: H2 dependency in backend/pom.xml:58
+2026-12-02T09:20:11.0000006Z ##[error]repo-hygiene: forbidden ddl-auto value 'update' in backend/src/main/resources/application.properties:7
+2026-12-02T09:20:11.0000007Z ##[error]repo-hygiene: forbidden ddl-auto value 'create-drop' in backend/src/test/java/se/kommunfix/cases/CaseRepositoryTest.java:14
+2026-12-02T09:20:11.0000008Z ##[error]Process completed with exit code 1.

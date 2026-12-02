@@ -46,7 +46,7 @@ arrive.
 |------|-------|-------|
 | Backend API | `backend/` | Spring Boot 3.5, Java 25. The root `pom.xml` is its parent (inherits `spring-boot-starter-parent`) and enforces Java 25 and the wrapper's Maven version with `maven-enforcer-plugin` before anything compiles. Built with the root Maven wrapper. Deps today: web, validation, actuator. |
 | Frontend | `frontend/` | React + Vite + TypeScript (chosen by the frontend owner). Tests: Vitest + Testing Library (`npm test`). |
-| Database | `docker-compose.yml` → `db` | `postgis/postgis`. Schema/migrations not decided yet. |
+| Database | `docker-compose.yml` → `db` | `postgis/postgis`. Schema only via Flyway migrations in `backend/src/main/resources/db/migration` (see §4a). |
 | Object storage | `docker-compose.yml` → `garage` | Garage S3. Setup: `infra/garage/README.md`. |
 | AI analysis | n/a | Spring AI planned; provider undecided (should be free). Adding Spring AI is a dependency change → needs approval. Config via `AI_*` env vars. |
 | CI | `.github/workflows/ci.yml` | `./mvnw verify` from the repo root; frontend job always runs lint, test and build. |
@@ -98,6 +98,23 @@ gates (see §7). Fix formatting with `./mvnw spotless:apply`.
 - Validate all input on the backend (`spring-boot-starter-validation`); never trust the client.
 - Expose only the actuator endpoints that are needed (currently `health`).
 
+## 4a. Database
+
+- **Real PostGIS in tests.** Repository and integration tests use **Testcontainers with the real
+  `postgis/postgis` image** (the same image as `docker-compose.yml`). Never H2 or any other
+  in-memory/embedded database: they lack PostGIS and behave differently from PostgreSQL, so tests
+  go green on code that fails in production. Enforced by `repo-hygiene` (`ci`): H2 as a dependency
+  fails the build.
+- **Schema changes only via Flyway migrations** in `backend/src/main/resources/db/migration`
+  (`V<n>__<description>.sql`). Never let Hibernate create or change the schema:
+  `spring.jpa.hibernate.ddl-auto` must be `validate` or `none`, in every profile, test and env var.
+  Enforced by `repo-hygiene` (`ci`): `create`, `create-drop` or `update` anywhere fails the build.
+- **Never edit, delete or rename an applied migration**; add a new one with the next version number
+  instead. Flyway checksums every applied migration, so changing one breaks every database that ran
+  it. Enforced by the `migration-guard` check, which has **no override label**: the fix is always a
+  new migration.
+- Every schema change still needs explicit human approval (§5).
+
 ## 5. Changes that require explicit human approval
 
 An agent must **stop and ask** before:
@@ -129,11 +146,12 @@ general required human review, which is exactly why the checks are strict.
 
 | Required check | Workflow | What it enforces |
 |----------------|----------|------------------|
-| `ci` | `ci.yml` | `./mvnw verify` from the root: tests, ArchUnit rules, Spotless (google-java-format), SpotBugs (Max effort, Medium threshold), JaCoCo ≥ 80% line coverage; repo hygiene (no tracked `.idea/`, frontend in `frontend/`); `node:test` tests for `.github/scripts/`; `docker compose config -q` for `docker-compose.yml` |
+| `ci` | `ci.yml` | `./mvnw verify` from the root: tests, ArchUnit rules, Spotless (google-java-format), SpotBugs (Max effort, Medium threshold), JaCoCo ≥ 80% line coverage; repo hygiene (no tracked `.idea/`, frontend in `frontend/`, no H2 dependency, `ddl-auto` never `create`/`create-drop`/`update`); `node:test` tests for `.github/scripts/`; `docker compose config -q` for `docker-compose.yml` |
 | `frontend` | `ci.yml` | `npm ci`, then **always** `npm run lint`, `npm test` (Vitest) and `npm run build`; fails if `frontend/package.json` or any of those scripts is missing |
 | `codeql` | `codeql.yml` | CodeQL analysis of Java and JavaScript/TypeScript (`security-and-quality`), full code base on PRs too (diff-informed analysis off); fails on any security alert (any level) or any error/warning (`.github/scripts/codeql-gate/`). A false positive only passes after a human dismisses that alert in GitHub (Security → Code scanning) |
 | `gitleaks` | `gitleaks.yml` | No secrets anywhere in the git history |
 | `test-guard` | `test-guard.yml` | No existing test modified/moved/deleted without the `tests-change-approved` label |
+| `migration-guard` | `migration-guard.yml` | No existing Flyway migration (`backend/src/main/resources/db/migration`) modified, deleted or renamed. No override: fixes go in a new migration |
 
 Architecture rules (ArchUnit, run by `ci`):
 

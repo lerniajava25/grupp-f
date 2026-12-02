@@ -38,8 +38,8 @@ Breaking changes: add `!` after the type (`feat!: …`) and explain in the body.
 4. `./mvnw verify` (from the repo root) must pass locally. It runs the same tests and quality gates
    as CI. Fix formatting with `./mvnw spotless:apply`.
 5. Push and open a pull request to `main`. Fill in the PR template checklist.
-6. **Merge when all required checks pass:** `ci`, `frontend`, `codeql`, `gitleaks`, `test-guard`
-   (details in [AGENTS.md §7](AGENTS.md#7-quality-gates-and-merging)). CI is the merge gate, so no
+6. **Merge when all required checks pass:** `ci`, `frontend`, `codeql`, `gitleaks`, `test-guard`,
+   `migration-guard` (details in [AGENTS.md §7](AGENTS.md#7-quality-gates-and-merging)). CI is the merge gate, so no
    general review is required.
    If a check fails, read the **CI report comment** on the PR: it explains each failure in Swedish
    and ends with a prompt you can paste into an AI agent.
