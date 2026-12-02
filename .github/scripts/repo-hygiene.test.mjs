@@ -10,6 +10,9 @@ import { fileURLToPath } from "node:url";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "repo-hygiene.sh");
 
+/** Escapes every RegExp metacharacter (including backslash) so a path matches literally. */
+const escapeRegExp = (text) => text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+
 /** A throwaway git repo with the given tracked files; returns the script's exit code and output. */
 function hygiene(t, files) {
   const dir = mkdtempSync(join(tmpdir(), "repo-hygiene-"));
@@ -79,7 +82,7 @@ test("ddl-auto create, create-drop and update fail in properties, YAML, Java and
     ["docker-compose.yml", 4, "update"],
     [".env.example", 1, "create"],
   ]) {
-    const re = new RegExp(`::error file=${file.replace(/[.]/g, "\\.")},line=${line}::repo-hygiene: forbidden ddl-auto value '${value}' in ${file.replace(/[.]/g, "\\.")}:${line}`);
+    const re = new RegExp(`::error file=${escapeRegExp(file)},line=${line}::repo-hygiene: forbidden ddl-auto value '${value}' in ${escapeRegExp(file)}:${line}`);
     assert.match(out, re);
   }
 });
