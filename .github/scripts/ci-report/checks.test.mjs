@@ -11,8 +11,8 @@ const run = (id, name, status, conclusion, started = "2026-11-30T10:00:00Z") => 
   html_url: `https://github.com/o/r/actions/runs/1/job/${id}`,
 });
 
-test("required checks are the five merge gates", () => {
-  assert.deepEqual(REQUIRED_CHECKS, ["ci", "frontend", "codeql", "gitleaks", "test-guard"]);
+test("required checks are the six merge gates", () => {
+  assert.deepEqual(REQUIRED_CHECKS, ["ci", "frontend", "codeql", "gitleaks", "test-guard", "migration-guard"]);
 });
 
 test("summarizeCheckRuns maps every required check and ignores others", () => {
@@ -32,6 +32,7 @@ test("summarizeCheckRuns maps every required check and ignores others", () => {
       ["codeql", "pending"],
       ["gitleaks", "success"],
       ["test-guard", "missing"],
+      ["migration-guard", "missing"],
     ],
   );
   assert.equal(checks[0].jobId, 1);
@@ -54,8 +55,9 @@ test("timed out / cancelled / action_required count as failures; skipped/neutral
     run(3, "codeql", "completed", "cancelled"),
     run(4, "gitleaks", "completed", "neutral"),
     run(5, "test-guard", "completed", "action_required"),
+    run(6, "migration-guard", "completed", "failure"),
   ]).map((c) => c.state);
-  assert.deepEqual(states, ["failure", "success", "failure", "success", "failure"]);
+  assert.deepEqual(states, ["failure", "success", "failure", "success", "failure", "failure"]);
 });
 
 test("overallState: failure beats pending beats success", () => {

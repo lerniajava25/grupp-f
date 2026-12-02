@@ -177,5 +177,5 @@ docker-compose.yml  PostGIS + Garage for local development
 - **[CONTRIBUTING.md](CONTRIBUTING.md):** branches (`feature/`, `fix/`, `chore/`), Conventional
   Commits, merging.
 - **CI is the merge gate:** a PR merges when all required checks pass (`ci`, `frontend`, `codeql`,
-  `gitleaks`, `test-guard`). Changes in another member's area need their approval, and checks are
-  never weakened or skipped to get green.
+  `gitleaks`, `test-guard`, `migration-guard`). Changes in another member's area need their
+  approval, and checks are never weakened or skipped to get green.

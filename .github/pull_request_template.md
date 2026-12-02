@@ -12,7 +12,7 @@
 - [ ] Commits follow Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:` …)
 - [ ] Written test-first (Red → Green → Refactor); new behaviour is covered by tests
 - [ ] `./mvnw verify` (from the repo root) passes locally (and frontend lint/test/build if touched)
-- [ ] All required checks are green: `ci`, `frontend`, `codeql`, `gitleaks`, `test-guard`
+- [ ] All required checks are green: `ci`, `frontend`, `codeql`, `gitleaks`, `test-guard`, `migration-guard`
 - [ ] **No check was skipped, disabled, weakened or excluded** to get green
 - [ ] If this touches another member's area: that member has approved
 - [ ] **No existing tests were modified, deleted or skipped** (if they were: requirement change + human approval linked below)

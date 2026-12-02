@@ -8,7 +8,7 @@ name: ci-report
 # runs and job logs through the GitHub API. Log text is treated as untrusted data.
 on:
   workflow_run:
-    workflows: [ci, codeql, gitleaks, test-guard]
+    workflows: [ci, codeql, gitleaks, test-guard, migration-guard]
     types: [completed]
 
 permissions: {}

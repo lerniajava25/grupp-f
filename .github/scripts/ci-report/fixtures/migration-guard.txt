@@ -1,0 +1,13 @@
+﻿2026-12-02T09:14:02.0000001Z ##[group]Run bash .github/scripts/migration-guard.sh "$BASE_SHA" "$HEAD_SHA"
+2026-12-02T09:14:02.0000002Z [36;1mbash .github/scripts/migration-guard.sh "$BASE_SHA" "$HEAD_SHA"[0m
+2026-12-02T09:14:02.0000003Z shell: /usr/bin/bash -e {0}
+2026-12-02T09:14:02.0000004Z env:
+2026-12-02T09:14:02.0000005Z   BASE_SHA: 9855da7a1c2b3d4e5f60718293a4b5c6d7e8f901
+2026-12-02T09:14:02.0000006Z   HEAD_SHA: 4f1e2d3c4b5a69788776655443322110ffeeddcc
+2026-12-02T09:14:02.0000007Z ##[endgroup]
+2026-12-02T09:14:02.0000008Z Existing migrations modified, deleted or renamed in this PR:
+2026-12-02T09:14:02.0000009Z   - backend/src/main/resources/db/migration/V1__create_cases.sql (modified)
+2026-12-02T09:14:02.0000010Z   - backend/src/main/resources/db/migration/V2__add_title.sql (renamed to backend/src/main/resources/db/migration/V2__add_case_title.sql)
+2026-12-02T09:14:02.0000011Z   - backend/src/main/resources/db/migration/V3__municipality_geom.sql (deleted)
+2026-12-02T09:14:02.0000012Z ##[error]migration-guard: applied Flyway migrations must never change. Restore them and put the fix in a new migration (AGENTS.md).
+2026-12-02T09:14:02.0000013Z ##[error]Process completed with exit code 1.
