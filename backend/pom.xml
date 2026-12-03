@@ -22,6 +22,7 @@
         <java.version>25</java.version>
         <archunit.version>1.5.1</archunit.version>
         <aws-sdk.version>2.59.16</aws-sdk.version>
+        <metadata-extractor.version>2.22.0</metadata-extractor.version>
         <spotless.version>3.12.0</spotless.version>
         <google-java-format.version>2.0.0</google-java-format.version>
         <spotbugs-maven-plugin.version>4.10.5.0</spotbugs-maven-plugin.version>
@@ -62,6 +63,13 @@
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>s3</artifactId>
+        </dependency>
+
+        <!-- EXIF/GPS metadata from uploaded images (JPEG, PNG, HEIC, WebP). -->
+        <dependency>
+            <groupId>com.drewnoakes</groupId>
+            <artifactId>metadata-extractor</artifactId>
+            <version>${metadata-extractor.version}</version>
         </dependency>
 
         <dependency>
