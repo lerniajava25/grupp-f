@@ -48,7 +48,7 @@ arrive.
 | Frontend | `frontend/` | React + Vite + TypeScript (chosen by the frontend owner). Tests: Vitest + Testing Library (`npm test`). |
 | Database | `docker-compose.yml` → `db` | `postgis/postgis`. Schema only via Flyway migrations in `backend/src/main/resources/db/migration` (see §4a). |
 | Object storage | `docker-compose.yml` → `garage` | Garage S3. Setup: `infra/garage/README.md`. Backend: `se.kommunfix.storage.StorageService` (UUID keys, JPEG/PNG/HEIC/WebP by file signature, max 10 MB, private objects + presigned URLs); config `S3_*` env vars. Integration tests run a real Garage container (Testcontainers). |
-| AI analysis | n/a | Spring AI planned; provider undecided (should be free). Adding Spring AI is a dependency change → needs approval. Config via `AI_*` env vars. |
+| AI analysis | `se.kommunfix.ai` | Provider-independent core: `ImageAnalyzer` interface, `SuggestionParser` (strict JSON, licence plates redacted), prompt in `ai/case-suggestion-prompt.txt`, `MetadataStripper` (no metadata/GPS ever reaches the AI), `FakeImageAnalyzer` while no provider is configured. Spring AI planned (later PR; dependency change → needs approval); provider undecided (should be free). Config via `AI_*` env vars. |
 | CI | `.github/workflows/ci.yml` | `./mvnw verify` from the repo root; frontend job always runs lint, test and build. |
 
 Endpoints today: `GET /api/health` → `{"status":"ok"}`, and `POST /api/images/analyze` (upload → EXIF/GPS metadata → private storage; documented in [docs/api-images.md](docs/api-images.md)).

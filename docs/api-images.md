@@ -2,12 +2,12 @@
 
 ## `POST /api/images/analyze`
 
-Uploads one image, reads its metadata (EXIF/GPS) and stores it **privately** in object storage
-(Garage, S3 API). Returns the stored object and the metadata. The AI suggestion (title,
-description, category) comes later; until then `suggestion` is always `null`.
+Uploads one image, reads its metadata (EXIF/GPS), stores it **privately** in object storage
+(Garage, S3 API) and asks the AI for a case suggestion (title, description, category). Returns the
+stored object, the metadata and the suggestion.
 
 Implementation: `se.kommunfix.image` (`ImageController` → `ImageAnalysisService` →
-`MetadataService` + `StorageService`).
+`MetadataService` + `StorageService` + `se.kommunfix.ai.CaseSuggestionService`).
 
 ### Request
 
@@ -33,7 +33,12 @@ random UUID as key.
   "longitude": 11.9668,
   "capturedAt": "2026-11-20T14:30:15",
   "orientation": 6,
-  "suggestion": null
+  "suggestion": {
+    "title": "Trasig gatlykta",
+    "description": "Gatlyktan vid gångvägen lyser inte och glaset är krossat.",
+    "category": "Gatubelysning",
+    "isIssue": true
+  }
 }
 ```
 
@@ -45,10 +50,34 @@ random UUID as key.
 | `latitude`, `longitude` | number or `null` | WGS84 decimal degrees from EXIF GPS (south/west negative). Both `null` if missing, impossible or 0,0. |
 | `capturedAt` | string or `null` | EXIF `DateTimeOriginal`, ISO-8601 local date-time **without time zone** (EXIF stores the camera's local time). |
 | `orientation` | number or `null` | EXIF orientation 1–8. |
-| `suggestion` | `null` | Reserved for the AI suggestion. |
+| `suggestion` | object or `null` | AI suggestion, see below. |
 
 Missing metadata is `null`, never an absent field. GPS position and capture time are personal data:
 they are returned only to the uploader and never logged.
+
+#### `suggestion`
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `title` | string | Swedish, at most 60 characters. |
+| `description` | string | Swedish, neutral and factual, at most 400 characters. |
+| `category` | string | One of: `Gator och vägar`, `Gatubelysning`, `Parker och grönområden`, `Träd och vegetation`, `Klotter och skadegörelse`, `Nedskräpning och avfall`, `Skyltar och trafiksignaler`, `Vatten och avlopp`, `Snö och halka`, `Övrigt`. Unknown answers become `Övrigt`. |
+| `isIssue` | boolean | `false` if the image shows no problem in a public space. |
+
+The suggestion is only a suggestion: the user reviews and edits it before sending the case.
+
+- **No AI provider configured** (today): a fixed placeholder suggestion (`category: "Övrigt"`,
+  `isIssue: true`, the description says no AI is configured).
+- **`suggestion: null`** (the request still succeeds with `200`) when the AI fails or gives no
+  usable answer, or for **HEIC and WebP** images (see below). An AI problem never causes an error
+  response.
+
+**What the AI gets:** only the image, with **all metadata removed** first (EXIF incl. GPS, XMP,
+IPTC, comments, PNG text chunks), and its content type. Never the GPS position, capture time or
+any other metadata from the response. Metadata removal is implemented for JPEG and PNG; HEIC and
+WebP images are therefore not sent to the AI at all. The instruction (`ai/case-suggestion-prompt.txt`)
+tells the model never to describe or identify people, faces or licence plates, and Swedish licence
+plate numbers in the answer are replaced by `[registreringsnummer]`.
 
 ### Errors
 
