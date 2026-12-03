@@ -1,0 +1,12 @@
+{
+  "status": "diverged",
+  "ahead_by": 1,
+  "behind_by": 2,
+  "total_commits": 1,
+  "base_commit": {
+    "sha": "b363a6292b1c33b9349ba6c5474ec2c8bc75ef17"
+  },
+  "merge_base_commit": {
+    "sha": "9855da7506f6a7f48f5c7372072dd3670696f4b7"
+  }
+}
