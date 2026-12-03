@@ -44,7 +44,7 @@ arrive.
 
 | Part | Where | Notes |
 |------|-------|-------|
-| Backend API | `backend/` | Spring Boot 3.5, Java 25. The root `pom.xml` is its parent (inherits `spring-boot-starter-parent`) and enforces Java 25 and the wrapper's Maven version with `maven-enforcer-plugin` before anything compiles. Built with the root Maven wrapper. Deps today: web, validation, actuator, AWS SDK v2 `s3` (Garage). |
+| Backend API | `backend/` | Spring Boot 3.5, Java 25. The root `pom.xml` is its parent (inherits `spring-boot-starter-parent`) and enforces Java 25 and the wrapper's Maven version with `maven-enforcer-plugin` before anything compiles. Built with the root Maven wrapper. Deps today: web, validation, actuator, AWS SDK v2 `s3` (Garage), metadata-extractor (EXIF/GPS, `se.kommunfix.metadata.MetadataService`: never throws on broken EXIF, ignores invalid and 0,0 coordinates, never logs values). |
 | Frontend | `frontend/` | React + Vite + TypeScript (chosen by the frontend owner). Tests: Vitest + Testing Library (`npm test`). |
 | Database | `docker-compose.yml` → `db` | `postgis/postgis`. Schema only via Flyway migrations in `backend/src/main/resources/db/migration` (see §4a). |
 | Object storage | `docker-compose.yml` → `garage` | Garage S3. Setup: `infra/garage/README.md`. Backend: `se.kommunfix.storage.StorageService` (UUID keys, JPEG/PNG/HEIC/WebP by file signature, max 10 MB, private objects + presigned URLs); config `S3_*` env vars. Integration tests run a real Garage container (Testcontainers). |
