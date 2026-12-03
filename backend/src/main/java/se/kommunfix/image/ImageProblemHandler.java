@@ -22,7 +22,7 @@ class ImageProblemHandler {
         boolean tooLarge = e.reason() == InvalidImageException.Reason.TOO_LARGE;
         ProblemDetail problem =
                 problem(
-                        tooLarge ? HttpStatus.PAYLOAD_TOO_LARGE : HttpStatus.BAD_REQUEST,
+                        tooLarge ? HttpStatus.CONTENT_TOO_LARGE : HttpStatus.BAD_REQUEST,
                         tooLarge ? "Bilden är för stor" : "Ogiltig bild",
                         e.getMessage(),
                         request);
