@@ -1,12 +1,12 @@
 package se.kommunfix.image;
 
 import java.time.LocalDateTime;
+import se.kommunfix.ai.CaseSuggestion;
 
 /**
  * Result of POST /api/images/analyze. Metadata values are null when the image has none.
  *
- * @param suggestion AI suggestion (title, description, category); always null until the AI service
- *     exists
+ * @param suggestion AI suggestion (title, description, category, isIssue), or null if none
  */
 public record ImageAnalysisResponse(
         String objectKey,
@@ -16,4 +16,4 @@ public record ImageAnalysisResponse(
         Double longitude,
         LocalDateTime capturedAt,
         Integer orientation,
-        Object suggestion) {}
+        CaseSuggestion suggestion) {}

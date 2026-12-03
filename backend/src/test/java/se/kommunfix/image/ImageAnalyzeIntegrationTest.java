@@ -79,8 +79,9 @@ class ImageAnalyzeIntegrationTest {
         assertThat(json.get("longitude").asDouble()).isCloseTo(11.9668, within(1e-6));
         assertThat(json.get("capturedAt").asText()).isEqualTo("2026-11-20T14:30:15");
         assertThat(json.get("orientation").asInt()).isEqualTo(6);
-        assertThat(json.has("suggestion")).isTrue();
-        assertThat(json.get("suggestion").isNull()).isTrue();
+        // No AI provider configured: the deterministic fallback suggestion (FakeImageAnalyzer).
+        assertThat(json.get("suggestion").get("category").asText()).isEqualTo("Övrigt");
+        assertThat(json.get("suggestion").get("isIssue").asBoolean()).isTrue();
 
         HeadObjectResponse stored =
                 s3.headObject(b -> b.bucket(GarageTestContainer.BUCKET).key(key));
