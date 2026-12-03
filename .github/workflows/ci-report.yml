@@ -1,39 +1,56 @@
 name: ci-report
 
-# Posts ONE sticky PR comment explaining every failed required check (in Swedish, with an English
-# prompt for an AI agent), and replaces it with a green message when everything passes.
+# Posts ONE sticky PR comment that explains everything that keeps the PR from being merged: failed
+# required checks and other merge blockers (unresolved review conversations, branch behind main,
+# merge conflicts, draft). Swedish, with an English prompt for an AI agent. It shows
+# "✅ Allt grönt – klicka Squash and merge" only when the PR is actually mergeable.
 #
-# SECURITY: workflow_run runs with a write token, so this job must never check out or execute PR
-# code. It checks out only the default branch's copy of .github/scripts/ci-report and reads check
-# runs and job logs through the GitHub API. Log text is treated as untrusted data.
+# When it refreshes:
+# - a required check workflow finishes on the PR (also after "Update branch", which pushes);
+# - review activity on the PR (review-events workflow: reviews and review comments, incl. CodeQL's);
+# - a push to main (all open PRs: they may now be behind or conflicting);
+# - every 10 minutes and on manual runs (all open PRs). LIMITATION: resolving a review conversation
+#   has no GitHub Actions event, and pull_request workflows do not run while a PR has merge
+#   conflicts, so those changes show up on the next scheduled run (GitHub may delay schedules) or
+#   when you run this workflow manually (Actions → ci-report → Run workflow).
+#
+# SECURITY: this job has a write token, so it must never check out or execute PR code. It checks
+# out only the default branch's copy of .github/scripts/ci-report and reads everything through the
+# GitHub API. Log and comment text is treated as untrusted data.
 on:
   workflow_run:
-    workflows: [ci, codeql, gitleaks, test-guard, migration-guard]
+    workflows: [ci, codeql, gitleaks, test-guard, migration-guard, review-events]
     types: [completed]
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: ci-report-${{ github.event.workflow_run.head_sha }}
+  group: ci-report-${{ github.event.workflow_run.head_sha || github.event_name }}
   cancel-in-progress: false
 
 jobs:
   ci-report:
     name: ci-report
-    if: github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'pull_request_target'
+    if: >-
+      github.event_name != 'workflow_run' ||
+      contains(fromJSON('["pull_request","pull_request_target","pull_request_review","pull_request_review_comment","push"]'), github.event.workflow_run.event)
     runs-on: ubuntu-latest
-    timeout-minutes: 10 # includes waiting up to ~5 min for the code scanning check
+    timeout-minutes: 15 # includes waiting up to ~5 min for the code scanning check
     permissions:
       actions: read # job logs
       checks: read # check runs for the PR's head commit
       contents: read
       issues: write # PR comments use the issues API
-      pull-requests: write
+      pull-requests: write # review threads, mergeability
+      security-events: read # CodeQL alerts behind unresolved code scanning conversations
     steps:
       - name: Check out trusted scripts (default branch only, never the PR)
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.event.repository.default_branch || github.ref }}
           persist-credentials: false
           sparse-checkout: .github/scripts/ci-report
 
@@ -41,7 +58,7 @@ jobs:
         with:
           node-version: lts/*
 
-      - name: Post or update the CI report comment
+      - name: Post or update the CI report comment(s)
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node .github/scripts/ci-report/main.mjs

@@ -1,0 +1,21 @@
+name: review-events
+
+# Does nothing itself: it only exists so that review activity on a PR (reviews and review comments,
+# including CodeQL's) triggers ci-report through workflow_run. ci-report then runs the trusted
+# default-branch code with a write token. This workflow has no permissions, checks out nothing and
+# never runs PR code. (Resolving a conversation has no Actions event; see ci-report.yml.)
+on:
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+  pull_request_review_comment:
+    types: [created, edited, deleted]
+
+permissions: {}
+
+jobs:
+  review-events:
+    name: review-events
+    runs-on: ubuntu-latest
+    steps:
+      - name: Hand over to ci-report
+        run: echo "Review activity recorded; ci-report refreshes the PR comment via workflow_run."

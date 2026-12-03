@@ -167,7 +167,16 @@ Every PR gets **one** sticky comment from the `ci-report` workflow, updated on e
   fix), ending with a copy-paste English prompt for an AI agent.
 - **Checks still running or not started:** "⏳ Kontrollerna körs…" with the done and waiting checks.
   Never green while anything is pending or missing.
-- **All required checks passed:** exactly "✅ Allt grönt – klicka Squash and merge".
+- **All required checks passed and the PR is actually mergeable:** exactly "✅ Allt grönt – klicka Squash and merge".
+- **Other merge blockers** are listed too, and also go into the agent prompt: unresolved review
+  conversations (file, line, author, text; for CodeQL threads the rule and message), branch behind
+  `main` ("Update branch"), merge conflicts, draft. Never green while any of these exists or while
+  GitHub is still computing mergeability.
+- **When it refreshes:** after each required check run (also after "Update branch"), after review
+  activity (`review-events` workflow), after a push to `main` (all open PRs), every 10 minutes and
+  on manual runs. Resolving a conversation has **no GitHub Actions event**, and `pull_request`
+  workflows do not run during a merge conflict, so those updates appear on the next scheduled run
+  (or run `ci-report` manually under Actions).
 
 The required checks include GitHub's code scanning check `CodeQL` (app `github-advanced-security`),
 which can finish after the `codeql` job; ci-report waits up to ~5 minutes for it. Like the merge
