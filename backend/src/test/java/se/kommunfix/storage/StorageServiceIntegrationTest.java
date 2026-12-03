@@ -51,10 +51,9 @@ class StorageServiceIntegrationTest {
     void storesTheImageUnderARandomUuidKeyWithTheDetectedContentType() {
         byte[] png = ImageValidatorTest.png();
 
-        StoredImage stored = service.store(png, "anna-andersson-gatan-12.png", "image/png");
+        StoredImage stored = service.store(png, "image/png");
 
         assertThat(UUID.fromString(stored.objectKey()).toString()).isEqualTo(stored.objectKey());
-        assertThat(stored.objectKey()).doesNotContain("anna").doesNotContain(".png");
         assertThat(stored.bucket()).isEqualTo(GarageContainer.BUCKET);
         assertThat(stored.contentType()).isEqualTo("image/png");
         assertThat(stored.size()).isEqualTo(png.length);
@@ -67,15 +66,15 @@ class StorageServiceIntegrationTest {
 
     @Test
     void theSameFileStoredTwiceGetsTwoDifferentKeys() {
-        StoredImage first = service.store(ImageValidatorTest.jpeg(), "x.jpg", "image/jpeg");
-        StoredImage second = service.store(ImageValidatorTest.jpeg(), "x.jpg", "image/jpeg");
+        StoredImage first = service.store(ImageValidatorTest.jpeg(), "image/jpeg");
+        StoredImage second = service.store(ImageValidatorTest.jpeg(), "image/jpeg");
         assertThat(first.objectKey()).isNotEqualTo(second.objectKey());
     }
 
     @Test
     void presignedUrlGivesShortLivedReadAccess() throws Exception {
         byte[] webp = ImageValidatorTest.webp();
-        StoredImage stored = service.store(webp, "photo.webp", "image/webp");
+        StoredImage stored = service.store(webp, "image/webp");
 
         URI url = service.presignedUrl(stored.objectKey());
 
@@ -87,7 +86,7 @@ class StorageServiceIntegrationTest {
 
     @Test
     void objectsAreNeverPublic() throws Exception {
-        StoredImage stored = service.store(ImageValidatorTest.png(), "p.png", "image/png");
+        StoredImage stored = service.store(ImageValidatorTest.png(), "image/png");
         URI unsigned =
                 URI.create(
                         properties.endpoint()
@@ -101,7 +100,7 @@ class StorageServiceIntegrationTest {
 
     @Test
     void deleteRemovesTheObject() throws Exception {
-        StoredImage stored = service.store(ImageValidatorTest.heic(), "h.heic", "image/heic");
+        StoredImage stored = service.store(ImageValidatorTest.heic(), "image/heic");
         URI url = service.presignedUrl(stored.objectKey());
 
         service.delete(stored.objectKey());
@@ -120,10 +119,9 @@ class StorageServiceIntegrationTest {
         assertThatThrownBy(() ->
                         service.store(
                                 "<html>".getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                                "x.png",
                                 "image/png"))
                 .isInstanceOf(InvalidImageException.class);
-        assertThatThrownBy(() -> service.store(ImageValidatorTest.png(), "x.jpg", "image/jpeg"))
+        assertThatThrownBy(() -> service.store(ImageValidatorTest.png(), "image/jpeg"))
                 .isInstanceOf(InvalidImageException.class);
 
         assertThat(objectCount()).isEqualTo(before);

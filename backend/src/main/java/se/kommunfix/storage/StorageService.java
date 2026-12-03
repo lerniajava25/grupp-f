@@ -28,13 +28,14 @@ public class StorageService {
     /**
      * Validates and stores an image under a random UUID key.
      *
-     * @param originalFilename the client's file name; never used as key and never stored, because
-     *     it can contain personal data (GDPR)
+     * <p>The client's filename is deliberately not taken and never stored: it can contain personal
+     * data (GDPR). Objects are identified only by their UUID key.
+     *
      * @param contentType the declared MIME type; must match the detected format
      * @throws InvalidImageException if the file is empty, larger than 10 MB, not JPEG/PNG/HEIC/WebP
      *     by its signature, or its content does not match the declared type
      */
-    public StoredImage store(byte[] bytes, String originalFilename, String contentType) {
+    public StoredImage store(byte[] bytes, String contentType) {
         ImageType type = validator.validate(bytes, contentType);
         String objectKey = UUID.randomUUID().toString();
         s3.putObject(
