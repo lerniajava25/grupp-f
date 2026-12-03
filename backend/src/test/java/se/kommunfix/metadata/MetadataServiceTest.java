@@ -8,7 +8,6 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.time.LocalDateTime;
 import java.util.Arrays;
-import java.util.Random;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -109,8 +108,11 @@ class MetadataServiceTest {
 
     @Test
     void brokenInputNeverThrows() {
+        // Deterministic "noise": arbitrary bytes that are no known image format.
         byte[] random = new byte[512];
-        new Random(42).nextBytes(random);
+        for (int i = 0; i < random.length; i++) {
+            random[i] = (byte) (i * 131 + 17);
+        }
         byte[] gps = fixture("jpeg-with-gps.jpg");
 
         assertEmpty(service.extract(null));
