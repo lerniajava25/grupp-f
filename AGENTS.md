@@ -46,7 +46,7 @@ arrive.
 |------|-------|-------|
 | Backend API | `backend/` | Spring Boot 3.5, Java 25. The root `pom.xml` is its parent (inherits `spring-boot-starter-parent`) and enforces Java 25 and the wrapper's Maven version with `maven-enforcer-plugin` before anything compiles. Built with the root Maven wrapper. Deps today: web, validation, actuator. |
 | Frontend | `frontend/` | React + Vite + TypeScript (chosen by the frontend owner). Tests: Vitest + Testing Library (`npm test`). |
-| Database | `docker-compose.yml` → `db` | `postgis/postgis`. Schema/migrations not decided yet. |
+| Database | `docker-compose.yml` → `db` | `postgis/postgis`. (scratch change to force a conflict) |
 | Object storage | `docker-compose.yml` → `garage` | Garage S3. Setup: `infra/garage/README.md`. |
 | AI analysis | n/a | Spring AI planned; provider undecided (should be free). Adding Spring AI is a dependency change → needs approval. Config via `AI_*` env vars. |
 | CI | `.github/workflows/ci.yml` | `./mvnw verify` from the repo root; frontend job always runs lint, test and build. |
