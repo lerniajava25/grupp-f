@@ -51,7 +51,7 @@ arrive.
 | AI analysis | n/a | Spring AI planned; provider undecided (should be free). Adding Spring AI is a dependency change → needs approval. Config via `AI_*` env vars. |
 | CI | `.github/workflows/ci.yml` | `./mvnw verify` from the repo root; frontend job always runs lint, test and build. |
 
-Current state: **foundation only**. The only endpoint is `GET /api/health` → `{"status":"ok"}`.
+Endpoints today: `GET /api/health` → `{"status":"ok"}`, and `POST /api/images/analyze` (upload → EXIF/GPS metadata → private storage; documented in [docs/api-images.md](docs/api-images.md)).
 
 ## 3. Development workflow: TDD (Red → Green → Refactor)
 
