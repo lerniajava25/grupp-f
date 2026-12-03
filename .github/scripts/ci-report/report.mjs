@@ -102,15 +102,33 @@ function promptItems(failed) {
   return items;
 }
 
-function renderPrompt(pr, failed, maxItems) {
-  const items = promptItems(failed);
+function renderBlocker(b, index) {
+  const parts = ["#### " + index + ". " + safe(b.title)];
+  const where = b.file ? codeSpan(b.line ? b.file + ":" + b.line : b.file) : "";
+  const who = b.author ? safe("@" + b.author) : "";
+  const meta = [where && "📄 " + where, who].filter(Boolean).join(" · ");
+  if (meta) parts.push(meta + (b.url ? " · [öppna](" + b.url + ")" : ""));
+  parts.push("**Varför:** " + safe(b.explanation));
+  parts.push("**Så här fixar du:** " + safe(b.fix));
+  return parts.join("\n\n");
+}
+
+function renderBlockersSection(blockers) {
+  return "### 🚧 Hinder för merge\n\n" + blockers.map((b, i) => renderBlocker(b, i + 1)).join("\n\n");
+}
+
+function renderPrompt(pr, failed, maxItems, blockers = []) {
+  const items = [...promptItems(failed), ...blockers.map((b) => "[merge] " + b.prompt)];
   const listed = items.slice(0, maxItems).map((item, i) => i + 1 + ". " + item);
   if (items.length > maxItems) {
     listed.push("… and " + (items.length - maxItems) + " more problems: see the CI report comment and the job logs.");
   }
   const sha = pr.headSha ? ", commit " + pr.headSha.slice(0, 7) : "";
+  const intro = failed.length
+    ? "The required CI checks on PR #" + pr.number + " (branch " + (pr.branch ?? "?") + sha + ") failed. "
+    : "PR #" + pr.number + " (branch " + (pr.branch ?? "?") + sha + ") cannot be merged yet. ";
   const text = [
-    "The required CI checks on PR #" + pr.number + " (branch " + (pr.branch ?? "?") + sha + ") failed. " +
+    intro +
       "Fix every problem below on this branch, then run the same checks locally before pushing: " +
       "./mvnw verify from the repo root, and in frontend/: npm ci, npm run lint, npm run build.",
     "",
@@ -126,17 +144,30 @@ function renderPrompt(pr, failed, maxItems) {
   );
 }
 
-/** Builds the whole comment body for the current state of the required checks. */
-export function renderComment({ pr, checks }) {
+/**
+ * Builds the whole comment body. Green only when every required check passed, nothing else blocks
+ * the merge (blockers) and GitHub says the PR is MERGEABLE. Without blocker information (older
+ * callers) mergeability is assumed known and fine.
+ */
+export function renderComment({ pr, checks, blockers = [], mergeability = "MERGEABLE" }) {
   const overall = overallState(checks);
-  if (overall === "success") return MARKER + "\n" + GREEN_TEXT + "\n";
+  if (overall === "success" && blockers.length === 0 && mergeability === "MERGEABLE") {
+    return MARKER + "\n" + GREEN_TEXT + "\n";
+  }
 
   const failed = checks.filter((c) => c.state === "failure");
   const done = checks.filter((c) => c.state === "success" || c.state === "failure").length;
-  const title =
-    overall === "failure"
-      ? "## ❌ " + failed.length + " av " + checks.length + " kontroller misslyckades"
-      : "## ⏳ Kontrollerna körs…";
+  const blockerNote = blockers.length ? " · " + blockers.length + " hinder för merge" : "";
+  let title;
+  if (overall === "failure") {
+    title = "## ❌ " + failed.length + " av " + checks.length + " kontroller misslyckades" + blockerNote;
+  } else if (blockers.length) {
+    title = "## 🚧 Inte redo att mergas – " + blockers.length + " hinder";
+  } else if (overall === "pending") {
+    title = "## ⏳ Kontrollerna körs…";
+  } else {
+    title = "## ⏳ GitHub räknar fortfarande ut om PR:en går att merga…";
+  }
   const sha = pr.headSha ? " · commit " + codeSpan(pr.headSha.slice(0, 7)) : "";
   const intro = "PR #" + pr.number + sha + " · den här kommentaren uppdateras automatiskt vid varje körning.";
   const rows = checks.map((c) => {
@@ -146,23 +177,33 @@ export function renderComment({ pr, checks }) {
   const table = ["| Kontroll | Status |", "|---|---|", ...rows].join("\n");
 
   const head = [MARKER, title, intro, table].join("\n\n");
-  if (overall !== "failure") {
-    const names = (list) => list.map((c) => codeSpan(c.name)).join(", ") || "–";
-    const finished = checks.filter((c) => c.state === "success");
-    const waiting = checks.filter((c) => c.state !== "success");
+  const names = (list) => list.map((c) => codeSpan(c.name)).join(", ") || "–";
+  const waitingLists =
+    "**Klara:** " + names(checks.filter((c) => c.state === "success")) +
+    "\n\n**Väntar på:** " + names(checks.filter((c) => c.state !== "success"));
+
+  if (overall !== "failure" && blockers.length === 0) {
+    if (overall === "pending") {
+      return (
+        head + "\n\n" + waitingLists +
+        "\n\nInga fel hittills (" + done + " av " + checks.length + " klara). " +
+        "Kommentaren byts mot ett grönt besked när alla kontroller är klara.\n"
+      );
+    }
     return (
       head +
-      "\n\n**Klara:** " + names(finished) +
-      "\n\n**Väntar på:** " + names(waiting) +
-      "\n\nInga fel hittills (" + done + " av " + checks.length + " klara). " +
-      "Kommentaren byts mot ett grönt besked när alla kontroller är klara.\n"
+      "\n\nAlla kontroller är gröna, men GitHub räknar fortfarande ut om PR:en går att merga (t.ex. konflikter). " +
+      "Kommentaren uppdateras automatiskt.\n"
     );
   }
 
   // Fit within GitHub's limit; the prompt (ending with the AGENTS.md rule) must always survive.
-  let prompt = renderPrompt(pr, failed, MAX_PROMPT_ITEMS);
-  if (prompt.length > MAX_COMMENT_LENGTH / 3) prompt = renderPrompt(pr, failed, 10);
-  const budget = MAX_COMMENT_LENGTH - head.length - prompt.length - 200;
+  let prompt = renderPrompt(pr, failed, MAX_PROMPT_ITEMS, blockers);
+  if (prompt.length > MAX_COMMENT_LENGTH / 3) prompt = renderPrompt(pr, failed, 10, blockers);
+  const blockersSection = blockers.length ? renderBlockersSection(blockers) : "";
+  const pendingSection = overall === "pending" ? waitingLists : "";
+  const budget =
+    MAX_COMMENT_LENGTH - head.length - prompt.length - blockersSection.length - pendingSection.length - 300;
   const sections = [];
   let used = 0;
   let omitted = 0;
@@ -178,5 +219,7 @@ export function renderComment({ pr, checks }) {
     }
   }
   if (omitted) sections.push("… " + omitted + " misslyckade kontroller till – se jobbloggarna.");
+  if (pendingSection) sections.push(pendingSection);
+  if (blockersSection) sections.push(blockersSection);
   return head + "\n\n" + sections.join("\n\n") + "\n\n" + prompt + "\n";
 }

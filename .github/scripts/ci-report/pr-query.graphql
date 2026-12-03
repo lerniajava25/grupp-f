@@ -1,0 +1,31 @@
+query ($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      number
+      isDraft
+      mergeable
+      mergeStateStatus
+      baseRefName
+      headRefName
+      headRefOid
+      reviewThreads(first: 100) {
+        nodes {
+          isResolved
+          isOutdated
+          path
+          line
+          originalLine
+          comments(first: 1) {
+            nodes {
+              author {
+                login
+              }
+              body
+              url
+            }
+          }
+        }
+      }
+    }
+  }
+}
