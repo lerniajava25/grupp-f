@@ -17,13 +17,13 @@ import { summarizeBlockers, parseCodeScanningComment } from "./blockers.mjs";
 import { refreshTargets } from "./events.mjs";
 import { MARKER, renderComment } from "./report.mjs";
 import { toPrNumber, toCommitSha } from "./input.mjs";
+import { PR_QUERY } from "./pr-query.mjs";
 
 const API = process.env.GITHUB_API_URL ?? "https://api.github.com";
 const TOKEN = process.env.GITHUB_TOKEN;
 const REPO = process.env.GITHUB_REPOSITORY;
 const BOT_LOGIN = "github-actions[bot]";
 const CODE_SCANNING_BOT = "github-advanced-security";
-const PR_QUERY = readFileSync(new URL("./pr-query.graphql", import.meta.url), "utf8");
 // The code scanning result can arrive after the codeql job: wait up to ~5 minutes for it.
 const POLL_ATTEMPTS = 20;
 const POLL_INTERVAL_MS = 15_000;

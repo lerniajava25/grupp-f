@@ -82,7 +82,8 @@ test("unresolved CodeQL conversation: rule id, message, file and line (outdated 
   assert.match(b.title, /java\/unused-parameter/);
   assert.match(b.explanation, /Useless parameter/);
   assert.match(b.explanation, /The parameter 'originalFilename' is never used\./);
-  assert.match(b.fix, /https:\/\/github\.com\/lerniajava25\/grupp-f\/security\/code-scanning\/4/);
+  const alertLink = b.fix.match(/https:\/\/\S+?\/code-scanning\/\d+/)?.[0];
+  assert.equal(alertLink, "https://github.com/lerniajava25/grupp-f/security/code-scanning/4");
   assert.match(
     b.prompt,
     /^CodeQL note \(java\/unused-parameter, Useless parameter\): The parameter 'originalFilename' is never used\. in backend\/src\/main\/java\/se\/kommunfix\/storage\/StorageService\.java:37 – fix it/,
