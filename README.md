@@ -61,7 +61,7 @@ More detail, including the development rules, is in [AGENTS.md](AGENTS.md).
 
 | Area | Choice |
 |------|--------|
-| Backend | Java 25, Spring Boot 3.5, Maven (wrapper) |
+| Backend | Java 25, Spring Boot 4.2, Maven (wrapper) |
 | Database | PostgreSQL + PostGIS |
 | Image storage | Garage (S3-compatible) |
 | AI | Spring AI (model/provider TBD, should be free) |
@@ -163,7 +163,7 @@ curl http://localhost:8080/api/health  # → {"status":"ok"}
 pom.xml             Root Maven parent + aggregator (modules: backend); enforces Java 25
 mvnw, .mvn/         Maven wrapper, run from the repo root
 .run/               Shared IntelliJ run configurations (Backend, All tests)
-backend/            Spring Boot 3 (Java 25), package se.kommunfix
+backend/            Spring Boot 4 (Java 25), package se.kommunfix
 frontend/           React + Vite + TypeScript (npm ci, npm run lint, npm test, npm run build)
 infra/garage/       Garage config + bucket setup guide
 docker-compose.yml  PostGIS + Garage for local development

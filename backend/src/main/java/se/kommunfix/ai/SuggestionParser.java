@@ -1,11 +1,11 @@
 package se.kommunfix.ai;
 
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Parses the model's answer into a {@link CaseSuggestion}. Strict JSON: exactly one object
@@ -21,8 +21,8 @@ public final class SuggestionParser {
     private static final int MAX_ANSWER = 20_000;
     private static final Pattern FENCE =
             Pattern.compile("^```(?:json)?\\s*\\R(.*)\\R```$", Pattern.DOTALL);
-    private static final ObjectMapper JSON =
-            new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+    private static final JsonMapper JSON =
+            JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
 
     public Optional<CaseSuggestion> parse(String answer) {
         try {
@@ -52,26 +52,26 @@ public final class SuggestionParser {
         JsonNode description = node.get("description");
         JsonNode isIssue = node.get("isIssue");
         if (title == null
-                || !title.isTextual()
+                || !title.isString()
                 || description == null
-                || !description.isTextual()
+                || !description.isString()
                 || isIssue == null
                 || !isIssue.isBoolean()) {
             return Optional.empty();
         }
-        String cleanTitle = clean(title.asText(), MAX_TITLE);
+        String cleanTitle = clean(title.asString(), MAX_TITLE);
         if (cleanTitle.isEmpty()) {
             return Optional.empty();
         }
         JsonNode category = node.get("category");
         Category parsedCategory =
-                category != null && category.isTextual()
-                        ? Category.fromText(category.asText()).orElse(Category.OTHER)
+                category != null && category.isString()
+                        ? Category.fromText(category.asString()).orElse(Category.OTHER)
                         : Category.OTHER;
         return Optional.of(
                 new CaseSuggestion(
                         cleanTitle,
-                        clean(description.asText(), MAX_DESCRIPTION),
+                        clean(description.asString(), MAX_DESCRIPTION),
                         parsedCategory,
                         isIssue.asBoolean()));
     }

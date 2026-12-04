@@ -24,7 +24,7 @@ class UploadLimitProblemHandler {
 
     static ProblemDetail tooLargeProblem(HttpServletRequest request) {
         return ImageProblemHandler.problem(
-                HttpStatus.PAYLOAD_TOO_LARGE,
+                HttpStatus.CONTENT_TOO_LARGE,
                 "Bilden är för stor",
                 "The upload is larger than the maximum of 10 MB.",
                 request);
