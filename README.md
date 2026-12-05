@@ -40,7 +40,7 @@ a React + Vite + TypeScript frontend, PostGIS for data and geography, and Garage
    Municipality ──┘
    Storage ───────────▶ Garage S3            (private images)
    Metadata ──────────▶ EXIF/GPS from the uploaded image
-   AI ────────────────▶ Spring AI ──▶ AI provider (free, TBD)
+   AI ────────────────▶ Spring AI ──▶ Gemini (Google GenAI, free tier)
    Notification ──────▶ Email / simulated recipient
 ```
 
@@ -49,7 +49,7 @@ a React + Vite + TypeScript frontend, PostGIS for data and geography, and Garage
 | **User** | Citizen identity/session, consent, own cases. Minimal personal data. |
 | **Case** | Core domain: creating, approving and storing cases, statuses and history. |
 | **Storage** | Upload/download of images to/from Garage. Private bucket, presigned URLs. |
-| **AI** | Image analysis via Spring AI → suggested title, description, category. Provider-neutral (free provider, not chosen yet). |
+| **AI** | Image analysis via Spring AI → suggested title, description, category. Gemini behind a provider-neutral interface. |
 | **Geo** | Coordinates, map position validation, spatial queries in PostGIS. |
 | **Municipality** | Municipality boundaries and contact details; "which municipality owns this point?". |
 | **Metadata** | Extracts EXIF/GPS from images and strips sensitive metadata before storage/sharing. |
@@ -64,7 +64,7 @@ More detail, including the development rules, is in [AGENTS.md](AGENTS.md).
 | Backend | Java 25, Spring Boot 4.2, Maven (wrapper) |
 | Database | PostgreSQL + PostGIS |
 | Image storage | Garage (S3-compatible) |
-| AI | Spring AI (model/provider TBD, should be free) |
+| AI | Spring AI 2.1 + Google GenAI (Gemini Flash, free tier); a fake analyzer without a key |
 | Frontend | React + Vite + TypeScript, Leaflet maps; tests with Vitest + Testing Library |
 | CI/CD | GitHub Actions |
 | Local dev | Docker Compose |
@@ -105,9 +105,9 @@ More detail, including the development rules, is in [AGENTS.md](AGENTS.md).
 - **AI misreads:** the AI can suggest the wrong category or description. Suggestions are only
   suggestions, and the user always reviews and approves before sending.
 - **GDPR:** images can contain faces, licence plates and homes, and the GPS position can reveal where
-  someone lives. Images are private by default, metadata is minimised, personal data is never logged,
-  and AI analysis should use providers that don't retain or train on the data. See
-  [AGENTS.md](AGENTS.md#4-security--privacy).
+  someone lives. Images are private by default, metadata is minimised and personal data is never
+  logged. The free Gemini tier may use what is sent to improve Google's products, see
+  [AI analysis with Gemini](#ai-analysis-with-gemini-gdpr) and [AGENTS.md](AGENTS.md#4-security--privacy).
 
 ## Quick start
 
@@ -145,6 +145,41 @@ docker compose up -d
 ```
 
 Stop services with `docker compose down` (add `-v` to wipe all local data).
+
+### AI analysis with Gemini (GDPR)
+
+Image suggestions come from **Gemini** (Google GenAI) through Spring AI. Without a key the backend
+uses a fixed placeholder suggestion and sends nothing to Google, so a key is optional for
+development. CI never calls Gemini.
+
+**Get your own free key** (each teammate uses their own, never a shared one):
+
+1. Go to <https://aistudio.google.com/apikey> and sign in with a Google account.
+2. Accept the terms and create an API key (AI Studio creates a Google Cloud project for you; no
+   billing account is needed for the free tier).
+3. Put it in your local `.env` (git-ignored) or your run configuration's environment:
+   `GOOGLE_API_KEY=...`. Optionally set `GEMINI_MODEL` (default `gemini-3.8-flash`).
+4. Never commit the key or paste it into issues, PRs or chats. If it leaks: delete it in AI Studio
+   and create a new one.
+
+Free-tier limits are per Google project and can change; check yours at
+<https://aistudio.google.com/rate-limit>. When the quota is used up (HTTP 429), after a timeout
+(20 s) or on any other error, the API still answers `200` with `"suggestion": null`.
+
+**GDPR – read before you send any image:**
+
+- **On the free tier Google may use prompts and images to improve its products** (Google's
+  pricing page: "Used to improve our products: Yes" for the free tier, "No" for paid). Use **only
+  test images without people, faces or licence plates**, and never real citizens' images.
+- **EXIF and GPS are stripped** before anything is sent: only the image pixels and the prompt leave
+  the backend, never the position, capture time or other metadata. HEIC and WebP (which we cannot
+  strip yet) are not sent at all.
+- **Licence plates are redacted in text**: Swedish plate numbers in the AI's answer become
+  `[registreringsnummer]`, and the prompt tells the model never to describe people or plates.
+- **Images are stored privately** in Garage (no public access, short-lived presigned URLs only).
+- **Production would need a paid tier** (content not used to improve Google's products, with a
+  data processing agreement) **or another provider**. The provider sits behind the `ImageAnalyzer`
+  interface in `se.kommunfix.ai`, so it can be replaced without touching other packages.
 
 ### From the command line
 
