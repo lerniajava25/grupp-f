@@ -66,10 +66,12 @@ they are returned only to the uploader and never logged.
 
 The suggestion is only a suggestion: the user reviews and edits it before sending the case.
 
-- **No AI provider configured** (today): a fixed placeholder suggestion (`category: "Övrigt"`,
-  `isIssue: true`, the description says no AI is configured).
-- **`suggestion: null`** (the request still succeeds with `200`) when the AI fails or gives no
-  usable answer, or for **HEIC and WebP** images (see below). An AI problem never causes an error
+- **AI provider:** Gemini (Google GenAI through Spring AI, model `GEMINI_MODEL`, default
+  `gemini-3.8-flash`) when `GOOGLE_API_KEY` is set. See the README for keys and GDPR.
+- **No `GOOGLE_API_KEY`:** a fixed placeholder suggestion (`category: "Övrigt"`, `isIssue: true`,
+  the description says no AI is configured). Nothing is sent to Google.
+- **`suggestion: null`** (the request still succeeds with `200`) when the AI fails, times out
+  (after 20 s), is rate limited or out of quota (HTTP 429, not retried) or gives no usable answer, or for **HEIC and WebP** images (see below). An AI problem never causes an error
   response.
 
 **What the AI gets:** only the image, with **all metadata removed** first (EXIF incl. GPS, XMP,
@@ -123,3 +125,25 @@ curl -sS -X POST http://localhost:8080/api/images/analyze \
 ```
 
 The backend needs the storage settings from `.env` (`S3_*`, see `infra/garage/README.md`).
+`GOOGLE_API_KEY` is optional (without it the placeholder suggestion is returned).
+
+### Manual Gemini smoke test
+
+The automated tests never call Gemini: they use a mocked `ChatModel` and a local HTTP stub of the
+Gemini API. To check a real key and model by hand, run the opt-in smoke test
+`se.kommunfix.ai.GeminiSmokeIT`. It is excluded from CI: its name does not match Surefire's test
+pattern (`*Test`), and it is skipped unless `GOOGLE_API_KEY` is set.
+
+```bash
+# Uses your own free key (README, "AI analysis with Gemini"). Use only test images without
+# people or licence plates: on the free tier Google may use what is sent.
+GOOGLE_API_KEY=... ./mvnw -pl backend test \
+  -Dtest=GeminiSmokeIT -Dsurefire.failIfNoSpecifiedTests=false
+
+# Optional: another model, or your own JPEG/PNG test image instead of the built-in 16×16 one
+GOOGLE_API_KEY=... GEMINI_MODEL=gemini-3.5-flash-lite GEMINI_SMOKE_IMAGE=/path/to/test.jpg \
+  ./mvnw -pl backend test -Dtest=GeminiSmokeIT -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+It passes when Gemini returns a usable suggestion and prints it. A failure means an invalid key,
+an unknown model, a timeout or a used-up quota (HTTP 429); the log names the exception type only.

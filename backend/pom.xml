@@ -23,6 +23,8 @@
         <archunit.version>1.5.1</archunit.version>
         <aws-sdk.version>2.59.16</aws-sdk.version>
         <metadata-extractor.version>2.22.0</metadata-extractor.version>
+        <!-- Spring AI 2.1 is built against Spring Boot 4.2. -->
+        <spring-ai.version>2.1.0</spring-ai.version>
         <spotless.version>3.12.0</spotless.version>
         <google-java-format.version>2.0.0</google-java-format.version>
         <spotbugs-maven-plugin.version>4.10.5.0</spotbugs-maven-plugin.version>
@@ -39,6 +41,14 @@
                 <groupId>software.amazon.awssdk</groupId>
                 <artifactId>bom</artifactId>
                 <version>${aws-sdk.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!-- Spring AI: one version for all Spring AI modules. -->
+            <dependency>
+                <groupId>org.springframework.ai</groupId>
+                <artifactId>spring-ai-bom</artifactId>
+                <version>${spring-ai.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
@@ -70,6 +80,15 @@
             <groupId>com.drewnoakes</groupId>
             <artifactId>metadata-extractor</artifactId>
             <version>${metadata-extractor.version}</version>
+        </dependency>
+
+        <!-- AI image analysis with Gemini (Google GenAI chat model). Only the model module, no
+             auto-configuration: se.kommunfix.ai.AiConfiguration creates the model only when
+             GOOGLE_API_KEY is set, otherwise FakeImageAnalyzer is used. Only se.kommunfix.ai may
+             use it (ArchUnit). -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-google-genai</artifactId>
         </dependency>
 
         <!-- Boot 4: one test starter per technology (each brings spring-boot-starter-test). -->
