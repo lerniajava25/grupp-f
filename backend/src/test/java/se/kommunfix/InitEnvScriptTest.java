@@ -27,7 +27,7 @@ class InitEnvScriptTest {
     private static String run(Path dir) throws IOException, InterruptedException {
         Process process =
                 new ProcessBuilder(
-                                "sh",
+                                "/bin/sh", // absolute: no PATH lookup
                                 repoFile("scripts/init-env.sh").toAbsolutePath().toString(),
                                 dir.resolve(".env").toString(),
                                 repoFile(".env.example").toAbsolutePath().toString())
