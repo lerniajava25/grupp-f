@@ -48,7 +48,7 @@ arrive.
 | Frontend | `frontend/` | React + Vite + TypeScript (chosen by the frontend owner). Tests: Vitest + Testing Library (`npm test`). |
 | Database | `docker-compose.yml` → `db` | `postgis/postgis`. Schema only via Flyway migrations in `backend/src/main/resources/db/migration` (see §4a). |
 | Object storage | `docker-compose.yml` → `garage` | Garage S3. Setup: `infra/garage/README.md`. Backend: `se.kommunfix.storage.StorageService` (UUID keys, JPEG/PNG/HEIC/WebP by file signature, max 10 MB, private objects + presigned URLs); config `S3_*` env vars. Integration tests run a real Garage container (Testcontainers). |
-| AI analysis | `se.kommunfix.ai` | Provider-independent core: `ImageAnalyzer` interface, `SuggestionParser` (strict JSON, licence plates redacted), prompt in `ai/case-suggestion-prompt.txt`, `MetadataStripper` (no metadata/GPS ever reaches the AI), `FakeImageAnalyzer` while no provider is configured. Spring AI planned (later PR; dependency change → needs approval); provider undecided (should be free). Config via `AI_*` env vars. |
+| AI analysis | `se.kommunfix.ai` | Provider-independent core: `ImageAnalyzer` interface, `SuggestionParser` (strict JSON, licence plates redacted), prompt in `ai/case-suggestion-prompt.txt`, `MetadataStripper` (no metadata/GPS ever reaches the AI). `GeminiImageAnalyzer` (Spring AI 2.1, Google GenAI chat model, 20 s timeout, no retries, any error → no suggestion) when `GOOGLE_API_KEY` is set; otherwise `FakeImageAnalyzer`. Config: `GOOGLE_API_KEY`, `GEMINI_MODEL` (default `gemini-3.8-flash`). Tests never call Gemini (mocked `ChatModel`, local HTTP stub); `GeminiSmokeIT` is a manual opt-in smoke test. |
 | CI | `.github/workflows/ci.yml` | `./mvnw verify` from the repo root; frontend job always runs lint, test and build. |
 
 Endpoints today: `GET /api/health` → `{"status":"ok"}`, and `POST /api/images/analyze` (upload → EXIF/GPS metadata → private storage; documented in [docs/api-images.md](docs/api-images.md)).
@@ -94,7 +94,9 @@ gates (see §7). Fix formatting with `./mvnw spotless:apply`.
   or licence plates in images. Collect only what is needed, document why, keep it no longer than
   needed, support deletion, never log personal data or image contents, and only send to the AI
   service the minimum required (prefer providers/settings that don't retain or train on data).
-  Strip EXIF/GPS metadata from images unless explicitly needed.
+  Strip EXIF/GPS metadata from images unless explicitly needed. The free Gemini tier may use what
+  is sent to improve Google's products: send only test images without people or licence plates;
+  production needs a paid tier or another provider (README, "AI analysis with Gemini").
 - Validate all input on the backend (`spring-boot-starter-validation`); never trust the client.
 - Expose only the actuator endpoints that are needed (currently `health`).
 
