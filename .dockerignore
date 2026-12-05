@@ -1,0 +1,11 @@
+# Keep secrets and build output out of Docker images (backend/Dockerfile uses the repo root as
+# build context).
+.env
+.env.*
+!.env.example
+.git
+**/target
+frontend
+**/node_modules
+.idea
+*.iml
