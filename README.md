@@ -1,6 +1,8 @@
 # KommunFix
 
-> **Status:** project foundation only. No features yet. The backend exposes `GET /api/health`.
+> **Status:** early development. The backend exposes `GET /api/health`, `POST /api/images/analyze`
+> ([docs/api-images.md](docs/api-images.md)) and `POST /api/cases`, `GET /api/cases/{id}`
+> ([docs/api-cases.md](docs/api-cases.md)).
 
 ## The idea
 
@@ -125,6 +127,9 @@ Maven comes via the wrapper (`./mvnw`), so there is nothing else to install.
    don't have one, e.g. Eclipse Temurin 25).
 4. In the run configuration dropdown (top right), choose **Backend** and press Run.
    Open <http://localhost:8080/api/health> → `{"status":"ok"}`.
+   The backend needs the running database and the `POSTGRES_*` values from `.env`, which the
+   shared **Backend** configuration does not set: start it from the command line for now (see
+   [From the command line](#from-the-command-line)).
 5. Run **All tests** to run the whole test suite with Maven.
 
 The shared run configurations live in `.run/` and are committed; the rest of `.idea/` is ignored.
@@ -188,9 +193,27 @@ Run from the repository root:
 ```bash
 ./mvnw verify                          # build, tests + all quality gates (same as CI)
 ./mvnw spotless:apply                  # fix formatting
-./mvnw -pl backend spring-boot:run     # run the backend
-curl http://localhost:8080/api/health  # → {"status":"ok"}
 ```
+
+`./mvnw verify` needs Docker running: the tests start their own PostGIS (and Garage) containers.
+They never use your local database or `.env`.
+
+The backend needs the PostGIS database and the `POSTGRES_*` values in its environment. Spring does
+**not** read `.env` itself, so export it into the shell that starts the backend:
+
+```bash
+# Once: cp .env.example .env, then fill in POSTGRES_PASSWORD, GARAGE_RPC_SECRET and
+# GARAGE_ADMIN_TOKEN (docker compose needs all three, even to start only the database).
+docker compose up -d --wait db         # start PostGIS (docker compose up -d starts Garage too)
+set -a; . ./.env; set +a               # export every value in .env into this shell (bash/zsh)
+./mvnw -pl backend spring-boot:run     # run the backend; Flyway creates/updates the tables
+curl http://localhost:8080/api/health  # → {"status":"ok"} (in another terminal)
+```
+
+Run the `set -a` line again in every new terminal. If the backend stops at startup with
+`password authentication failed for user "kommunfix"`, `.env` was not exported in this shell, or
+the database volume was created with another password (`docker compose down -v` wipes it). With
+`Connection to localhost:5432 refused`, the database is not running (or `POSTGRES_PORT` differs).
 
 ## Repository layout
 
