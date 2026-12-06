@@ -1,7 +1,8 @@
 # KommunFix
 
 > **Status:** early development. The backend exposes `GET /api/health`, `POST /api/images/analyze`
-> ([docs/api-images.md](docs/api-images.md)) and `POST /api/cases`, `GET /api/cases/{id}`
+> ([docs/api-images.md](docs/api-images.md)) and the case API: create, read, approve and send
+> (to a simulated recipient), retry and history under `/api/cases`
 > ([docs/api-cases.md](docs/api-cases.md)).
 
 ## The idea
