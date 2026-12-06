@@ -152,12 +152,16 @@ function App() {
                       required
                   >
                     <option value="">Välj kategori</option>
+                    {/* The display names of se.kommunfix.ai.Category in the backend. */}
                     <option value="Gator och vägar">Gator och vägar</option>
-                    <option value="Belysning">Belysning</option>
-                    <option value="Parker och grönområden">
-                      Parker och grönområden
-                    </option>
-                    <option value="Nedskräpning">Nedskräpning</option>
+                    <option value="Gatubelysning">Gatubelysning</option>
+                    <option value="Parker och grönområden">Parker och grönområden</option>
+                    <option value="Träd och vegetation">Träd och vegetation</option>
+                    <option value="Klotter och skadegörelse">Klotter och skadegörelse</option>
+                    <option value="Nedskräpning och avfall">Nedskräpning och avfall</option>
+                    <option value="Skyltar och trafiksignaler">Skyltar och trafiksignaler</option>
+                    <option value="Vatten och avlopp">Vatten och avlopp</option>
+                    <option value="Snö och halka">Snö och halka</option>
                     <option value="Övrigt">Övrigt</option>
                   </select>
 
