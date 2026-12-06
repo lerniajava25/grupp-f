@@ -64,6 +64,10 @@ services:
     environment:
       # Inside the compose network Garage is "garage", not localhost.
       S3_ENDPOINT: http://garage:3900
+      # Same for the database: "db" on its container port 5432 (POSTGRES_PORT is the host port).
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-kommunfix}
+      POSTGRES_USER: ${POSTGRES_USER:-kommunfix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (./scripts/init-env.sh)}
       S3_REGION: ${S3_REGION:-garage}
       S3_BUCKET: ${S3_BUCKET:-kommunfix-images}
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
@@ -75,6 +79,8 @@ services:
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     depends_on:
+      db:
+        condition: service_healthy
       garage-init:
         condition: service_completed_successfully
 
