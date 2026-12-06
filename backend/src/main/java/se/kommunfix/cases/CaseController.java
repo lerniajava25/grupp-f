@@ -2,6 +2,7 @@ package se.kommunfix.cases;
 
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,5 +38,11 @@ public class CaseController {
     @GetMapping("/{id}")
     public CaseResponse get(@PathVariable UUID id) {
         return service.get(id);
+    }
+
+    /** The case's history (status changes with their times), oldest first. */
+    @GetMapping("/{id}/events")
+    public List<CaseEventResponse> events(@PathVariable UUID id) {
+        return service.events(id);
     }
 }

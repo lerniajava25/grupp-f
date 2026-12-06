@@ -1,5 +1,6 @@
 package se.kommunfix.cases;
 
+import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,5 +48,17 @@ public class CaseService {
                 .findById(id)
                 .map(CaseResponse::from)
                 .orElseThrow(CaseNotFoundException::new);
+    }
+
+    /**
+     * The case's history, oldest first. Read inside the transaction, because the events are loaded
+     * from the database only when they are first used (lazy loading).
+     *
+     * @throws CaseNotFoundException if there is no case with this id
+     */
+    @Transactional(readOnly = true)
+    public List<CaseEventResponse> events(UUID id) {
+        Case found = repository.findById(id).orElseThrow(CaseNotFoundException::new);
+        return found.getEvents().stream().map(CaseEventResponse::from).toList();
     }
 }
