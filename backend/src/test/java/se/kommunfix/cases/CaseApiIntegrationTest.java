@@ -7,14 +7,12 @@ import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -22,24 +20,32 @@ import tools.jackson.databind.JsonNode;
  * (shared by all tests: never assume the table is empty).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 class CaseApiIntegrationTest {
 
     private static final String IMAGE_KEY = "00000000-0000-4000-8000-000000000001";
 
-    @Autowired private TestRestTemplate http;
+    /** Bound to the running server (random port); unlike MockMvc it goes through real HTTP. */
+    @Autowired private RestTestClient http;
 
-    private ResponseEntity<JsonNode> post(String json) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        return http.postForEntity("/api/cases", new HttpEntity<>(json, headers), JsonNode.class);
+    private EntityExchangeResult<JsonNode> post(String json) {
+        return http.post()
+                .uri("/api/cases")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(json)
+                .exchange()
+                .returnResult(JsonNode.class);
+    }
+
+    private EntityExchangeResult<JsonNode> get(String path) {
+        return http.get().uri(path).exchange().returnResult(JsonNode.class);
     }
 
     @Test
     void aCreatedCaseCanBeReadBackFromItsLocation() {
         Instant before = Instant.now();
 
-        ResponseEntity<JsonNode> created =
+        EntityExchangeResult<JsonNode> created =
                 post(
                         """
                         {"title": "Trasig gatlykta",
@@ -51,31 +57,31 @@ class CaseApiIntegrationTest {
                         """
                                 .formatted(IMAGE_KEY));
 
-        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        JsonNode body = created.getBody();
-        UUID id = UUID.fromString(body.get("id").asText());
-        URI location = created.getHeaders().getLocation();
+        assertThat(created.getStatus()).isEqualTo(HttpStatus.CREATED);
+        JsonNode body = created.getResponseBody();
+        UUID id = UUID.fromString(body.get("id").asString());
+        URI location = created.getResponseHeaders().getLocation();
         assertThat(location).isEqualTo(URI.create("/api/cases/" + id));
-        assertThat(body.get("status").asText()).isEqualTo("DRAFT");
-        assertThat(Instant.parse(body.get("createdAt").asText()))
+        assertThat(body.get("status").asString()).isEqualTo("DRAFT");
+        assertThat(Instant.parse(body.get("createdAt").asString()))
                 .isBetween(before.minusMillis(1), Instant.now());
 
-        ResponseEntity<JsonNode> read = http.getForEntity(location, JsonNode.class);
+        EntityExchangeResult<JsonNode> read = get(location.toString());
 
-        assertThat(read.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(read.getBody()).isEqualTo(body);
-        assertThat(read.getBody().get("title").asText()).isEqualTo("Trasig gatlykta");
-        assertThat(read.getBody().get("category").asText()).isEqualTo("Gatubelysning");
-        assertThat(read.getBody().get("latitude").asDouble()).isEqualTo(57.7066);
-        assertThat(read.getBody().get("longitude").asDouble()).isEqualTo(11.9668);
-        assertThat(read.getBody().get("imageKey").asText()).isEqualTo(IMAGE_KEY);
+        assertThat(read.getStatus()).isEqualTo(HttpStatus.OK);
+        assertThat(read.getResponseBody()).isEqualTo(body);
+        assertThat(read.getResponseBody().get("title").asString()).isEqualTo("Trasig gatlykta");
+        assertThat(read.getResponseBody().get("category").asString()).isEqualTo("Gatubelysning");
+        assertThat(read.getResponseBody().get("latitude").asDouble()).isEqualTo(57.7066);
+        assertThat(read.getResponseBody().get("longitude").asDouble()).isEqualTo(11.9668);
+        assertThat(read.getResponseBody().get("imageKey").asString()).isEqualTo(IMAGE_KEY);
     }
 
     @Test
     void theClientCannotSetIdStatusOrCreatedAt() {
         String chosenId = "22222222-2222-4222-8222-222222222222";
 
-        ResponseEntity<JsonNode> created =
+        EntityExchangeResult<JsonNode> created =
                 post(
                         """
                         {"id": "%s", "status": "SENT", "createdAt": "2000-01-01T00:00:00Z",
@@ -85,27 +91,27 @@ class CaseApiIntegrationTest {
                         """
                                 .formatted(chosenId, IMAGE_KEY));
 
-        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        JsonNode body = created.getBody();
-        assertThat(body.get("id").asText()).isNotEqualTo(chosenId);
-        assertThat(body.get("status").asText()).isEqualTo("DRAFT");
-        assertThat(body.get("createdAt").asText()).doesNotStartWith("2000");
+        assertThat(created.getStatus()).isEqualTo(HttpStatus.CREATED);
+        JsonNode body = created.getResponseBody();
+        assertThat(body.get("id").asString()).isNotEqualTo(chosenId);
+        assertThat(body.get("status").asString()).isEqualTo("DRAFT");
+        assertThat(body.get("createdAt").asString()).doesNotStartWith("2000");
     }
 
     @Test
     void anUnknownIdIs404OverRealHttp() {
-        ResponseEntity<JsonNode> response =
-                http.getForEntity("/api/cases/" + UUID.randomUUID(), JsonNode.class);
+        EntityExchangeResult<JsonNode> response = get("/api/cases/" + UUID.randomUUID());
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(response.getHeaders().getContentType())
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(response.getResponseHeaders().getContentType())
                 .isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
-        assertThat(response.getBody().get("title").asText()).isEqualTo("Ärendet finns inte");
+        assertThat(response.getResponseBody().get("title").asString())
+                .isEqualTo("Ärendet finns inte");
     }
 
     @Test
     void anInvalidCaseIsNotStoredAndNamesItsFields() {
-        ResponseEntity<JsonNode> response =
+        EntityExchangeResult<JsonNode> response =
                 post(
                         """
                         {"title": "Trasig gatlykta", "category": "Gatubelysning",
@@ -114,8 +120,8 @@ class CaseApiIntegrationTest {
                         """
                                 .formatted(IMAGE_KEY));
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(response.getBody().get("fields").toString())
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getResponseBody().get("fields").toString())
                 .isEqualTo("[\"latitude\",\"longitude\"]");
     }
 }
