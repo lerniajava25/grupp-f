@@ -4,6 +4,7 @@ Author: Lenzon González (@lenzxn)
 Purpose: what KommunFix protects today, what it does not protect yet, and how we plan to close the gaps.
 
 Every item is marked **BUILT** (in the code now, with the file that does it) or **PLANNED** (designed, not built).
+Every PLANNED row says where it is planned: **Block E** (case key and accounts), the **Delivery block**, **Deployment**, or the owner of that area.
 Paths are relative to `backend/src/main/java/se/kommunfix/` unless they start with a top-level folder.
 
 ## 1. Principles
@@ -30,14 +31,14 @@ Paths are relative to `backend/src/main/java/se/kommunfix/` unless they start wi
 
 ## 3. Not protected yet
 
-| Gap | Why it matters | Fix | Status |
-|-----|----------------|-----|--------|
-| **No login and no owner.** Anyone who knows a case id can read it, submit it, retry it and read its history. | The id is a random UUID (122 random bits), so it cannot be guessed. It works as a *capability*: knowing it is the permission. But it appears in URLs, so it can leak through browser history, logs, screenshots or a shared link. | Case key (section 4). | PLANNED |
-| **No limit on how many cases or images a client can create.** | One script can fill the database and the image storage. | Rate limit per client on `POST /api/cases` and `POST /api/images/analyze`. | PLANNED |
-| **Swagger UI (`/swagger-ui.html`) and `/v3/api-docs` are open.** | They list every endpoint. Useful locally, unnecessary in production. | Turn them off in the production profile. | PLANNED |
-| **The stored image keeps its original metadata.** Only the copy sent to the AI is stripped. | An image's GPS position can show where someone lives. | Strip metadata before storing, after reading the position. | PLANNED |
-| **Any `imageKey` is accepted when a case is created.** Only its format is checked. | A case could point to an image someone else uploaded, if the key is known. | Check that the image exists and belongs to the same reporter. | PLANNED |
-| **No HTTPS.** The backend speaks plain HTTP. | Fine on `localhost`; in production the traffic could be read. | HTTPS with a certificate in production (section 4). | PLANNED |
+| Gap | Why it matters | Fix | Status | Planned in |
+|-----|----------------|-----|--------|------------|
+| **No login and no owner.** Anyone who knows a case id can read it, submit it, retry it and read its history. | The id is a random UUID (122 random bits), so it cannot be guessed. It works as a *capability*: knowing it is the permission. But it appears in URLs, so it can leak through browser history, logs, screenshots or a shared link. | Case key (section 4). | PLANNED | Block E (case key and accounts) |
+| **No limit on how many cases or images a client can create.** | One script can fill the database and the image storage. | Rate limit per client on `POST /api/cases` and `POST /api/images/analyze`. | PLANNED | Deployment |
+| **Swagger UI (`/swagger-ui.html`) and `/v3/api-docs` are open.** | They list every endpoint. Useful locally, unnecessary in production. | Turn them off in the production profile. | PLANNED | Deployment |
+| **The stored image keeps its original metadata.** Only the copy sent to the AI is stripped. | An image's GPS position can show where someone lives. | Strip metadata before storing, after reading the position. | PLANNED | Storage owner (AI / integration / CI/CD area); reported 2026-12-07 |
+| **Any `imageKey` is accepted when a case is created.** Only its format is checked. | A case could point to an image someone else uploaded, if the key is known. | Check that the image exists and belongs to the same reporter. | PLANNED | Block E (case key and accounts) |
+| **No HTTPS.** The backend speaks plain HTTP. | Fine on `localhost`; in production the traffic could be read. | HTTPS with a certificate in production (section 4). | PLANNED | Deployment |
 
 ## 4. Planned design: the same security with or without an account
 
@@ -52,15 +53,15 @@ Both paths prove the same thing: *"I am allowed to touch this case."*
  later request ──▶ cookie carries the key ──▶ backend hashes it, compares ──▶ allow or 404
 ```
 
-| Step | Rule | Status |
-|------|------|--------|
-| 1. Create | The backend generates a long random key (at least 256 bits, `SecureRandom`). | PLANNED |
-| 2. Store | Only `SHA-256(key)` is saved on the case. The key itself is never stored or logged. | PLANNED |
-| 3. Return | The key goes back **once**, in a cookie: `HttpOnly` (scripts cannot read it), `Secure` (HTTPS only), `SameSite=Strict` (not sent from other sites), with a set lifetime. | PLANNED |
-| 4. Check | Every later request for that case must carry the key. The backend hashes what it receives and compares it with the stored hash in constant time. No match gives `404`, the same as an unknown case, so nothing is revealed. | PLANNED |
-| 5. Scope | One key opens one case. Leaking one key exposes one case, not all of them. | PLANNED |
-| 6. Account | Logging in is an optional *alternative* proof ("this case is mine"). The check sits in the same place in the backend either way: one method decides access, whichever proof is presented. | PLANNED |
-| 7. Transport | HTTPS with a certificate in production. | PLANNED |
+| Step | Rule | Status | Planned in |
+|------|------|--------|------------|
+| 1. Create | The backend generates a long random key (at least 256 bits, `SecureRandom`). | PLANNED | Block E (case key and accounts) |
+| 2. Store | Only `SHA-256(key)` is saved on the case. The key itself is never stored or logged. | PLANNED | Block E (case key and accounts) |
+| 3. Return | The key goes back **once**, in a cookie: `HttpOnly` (scripts cannot read it), `Secure` (HTTPS only), `SameSite=Strict` (not sent from other sites), with a set lifetime. | PLANNED | Block E (case key and accounts) |
+| 4. Check | Every later request for that case must carry the key. The backend hashes what it receives and compares it with the stored hash in constant time. No match gives `404`, the same as an unknown case, so nothing is revealed. | PLANNED | Block E (case key and accounts) |
+| 5. Scope | One key opens one case. Leaking one key exposes one case, not all of them. | PLANNED | Block E (case key and accounts) |
+| 6. Account | Logging in is an optional *alternative* proof ("this case is mine"). The check sits in the same place in the backend either way: one method decides access, whichever proof is presented. | PLANNED | Block E (case key and accounts) |
+| 7. Transport | HTTPS with a certificate in production. | PLANNED | Deployment |
 
 A plain SHA-256 is enough here: the key is long and random, so it cannot be guessed or reversed.
 Slow password hashes (bcrypt) are for short, human-chosen passwords.
@@ -73,7 +74,7 @@ Assumes section 4 is built.
 |----------------------------|---------------|---------------|---------------|
 | **Steals the database** | Case contents in plain text, and key *hashes*. | Contents: **yes**, they are readable. Hashes: no, a random key cannot be recovered from its hash, so the attacker cannot act as a reporter. | Hashing the keys. Database access only from the backend; secrets in `.env`. Case contents are not encrypted (see section 6). |
 | **Eavesdrops on the network** | Requests and cookies, if not encrypted. | Only without HTTPS. | HTTPS in production; `Secure` cookies are never sent over plain HTTP. |
-| **Runs a malicious script on our page (XSS)** | Can send requests *from the open page*, with the cookie attached by the browser. | Yes, while the page is open. It cannot **read or steal** the key (`HttpOnly`). | React escapes output by default, and the frontend never renders raw HTML (no `dangerouslySetInnerHTML` in `frontend/src`). PLANNED: a Content-Security-Policy header. |
+| **Runs a malicious script on our page (XSS)** | Can send requests *from the open page*, with the cookie attached by the browser. | Yes, while the page is open. It cannot **read or steal** the key (`HttpOnly`). | React escapes output by default, and the frontend never renders raw HTML (no `dangerouslySetInnerHTML` in `frontend/src`). PLANNED (Deployment): a Content-Security-Policy header. |
 | **Another site triggers a request (CSRF)** | A request from the user's browser to our API. | No: the browser does not attach a `SameSite=Strict` cookie to a request started by another site. | `SameSite=Strict`. (Submit and retry have no body, so a plain HTML form on another site could reach them; the cookie rule is what stops it.) |
 | **Full control of the user's device** | Everything the user has: cookies, screen, keystrokes. | Yes. | Nothing in a web app can stop this. Out of scope. |
 

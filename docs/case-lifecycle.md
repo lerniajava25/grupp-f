@@ -4,6 +4,7 @@ Author: Lenzon González (@lenzxn)
 Purpose: how a case moves from draft to delivered, what happens when delivery fails, and when a case is deleted.
 
 Every item is marked **BUILT** (in the code now, with the file that does it) or **PLANNED** (designed, not built).
+Every PLANNED row says where it is planned: **Block E** (case key and accounts), the **Delivery block**, **Deployment**, or the owner of that area.
 Paths are relative to `backend/src/main/java/se/kommunfix/` unless they start with a top-level folder.
 The API details are in [api-cases.md](api-cases.md).
 
@@ -65,13 +66,13 @@ Files: `cases/Case.java` (`MAX_DELIVERY_ATTEMPTS`, `checkRetryAllowed`), `cases/
 
 ## 3. Planned
 
-| Change | What it means | Status |
-|--------|---------------|--------|
-| **Delivery in the background, with automatic retries** | Submit only stores the case and answers "received". A background worker sends it and retries by itself with growing pauses. The user never has to press retry, and closing the tab does not matter. This also removes the "send inside the transaction" risk ([api-cases.md](api-cases.md#limitations)). | PLANNED |
-| **Undeliverable cases go to a person** | When the automatic retries run out, the case gets its own status (for example `NEEDS_ATTENTION`; needs a new migration). It appears in a protected list for staff with a "send again" button, and the backend writes one error log line (case id only) that monitoring can alert on. Such a case is **never silently deleted**. | PLANNED |
-| **Old drafts are deleted** | A draft that was never approved is deleted after a set time, **together with its image** in storage. | PLANNED |
-| **Sent cases are kept for a set time, then removed** | Removing a case also removes its history (`ON DELETE CASCADE` in V2 already does this) and its image. | PLANNED |
-| **Real email only to a test mailbox in development** | A real email sender will be a second `CaseSender`. Outside production it always sends to a test mailbox, never to a real municipality. | PLANNED |
+| Change | What it means | Status | Planned in |
+|--------|---------------|--------|------------|
+| **Delivery in the background, with automatic retries** | Submit only stores the case and answers "received". A background worker sends it and retries by itself with growing pauses. The user never has to press retry, and closing the tab does not matter. This also removes the "send inside the transaction" risk ([api-cases.md](api-cases.md#limitations)). | PLANNED | Delivery block |
+| **Undeliverable cases go to a person** | When the automatic retries run out, the case gets its own status (for example `NEEDS_ATTENTION`; needs a new migration). It appears in a protected list for staff with a "send again" button, and the backend writes one error log line (case id only) that monitoring can alert on. Such a case is **never silently deleted**. | PLANNED | Delivery block |
+| **Old drafts are deleted** | A draft that was never approved is deleted after a set time, **together with its image** in storage. | PLANNED | Delivery block |
+| **Sent cases are kept for a set time, then removed** | Removing a case also removes its history (`ON DELETE CASCADE` in V2 already does this) and its image. | PLANNED | Delivery block |
+| **Real email only to a test mailbox in development** | A real email sender will be a second `CaseSender`. Outside production it always sends to a test mailbox, never to a real municipality. | PLANNED | Delivery block |
 
 ## 4. The three kinds of stuck case
 
