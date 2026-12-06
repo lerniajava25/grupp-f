@@ -14,11 +14,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /**
- * RFC 7807 problem responses for the case API (docs/api-cases.md). Titles are Swedish, details
- * English. Never echoes the client's input and never logs it (descriptions and positions can be
- * personal data): invalid fields are reported by name only.
+ * RFC 7807 problem responses for the case API (docs/api-cases.md), both controllers. Titles are
+ * Swedish, details English. Never echoes the client's input and never logs it (descriptions and
+ * positions can be personal data): invalid fields are reported by name only.
  */
-@RestControllerAdvice(assignableTypes = CaseController.class)
+@RestControllerAdvice(assignableTypes = {CaseController.class, CaseSubmissionController.class})
 class CaseProblemHandler {
 
     private static final String INVALID_CASE = "Ogiltigt ärende";
@@ -72,6 +72,35 @@ class CaseProblemHandler {
                         "Ärendet finns inte",
                         e.getMessage(),
                         request.getRequestURI()));
+    }
+
+    /** The case's status does not allow this action (CaseStatus.canChangeTo). */
+    @ExceptionHandler(IllegalStatusChangeException.class)
+    ResponseEntity<ProblemDetail> illegalStatusChange(
+            IllegalStatusChangeException e, HttpServletRequest request) {
+        ProblemDetail problem =
+                problem(
+                        HttpStatus.CONFLICT,
+                        "Otillåten statusändring",
+                        e.getMessage(),
+                        request.getRequestURI());
+        problem.setProperty("currentStatus", e.current());
+        return respond(problem);
+    }
+
+    /** A retry after the last allowed delivery attempt. The case stays DELIVERY_FAILED. */
+    @ExceptionHandler(DeliveryAttemptsExhaustedException.class)
+    ResponseEntity<ProblemDetail> attemptsExhausted(
+            DeliveryAttemptsExhaustedException e, HttpServletRequest request) {
+        ProblemDetail problem =
+                problem(
+                        HttpStatus.CONFLICT,
+                        "Inga fler leveransförsök",
+                        e.getMessage(),
+                        request.getRequestURI());
+        problem.setProperty("currentStatus", CaseStatus.DELIVERY_FAILED);
+        problem.setProperty("maxAttempts", Case.MAX_DELIVERY_ATTEMPTS);
+        return respond(problem);
     }
 
     private static ResponseEntity<ProblemDetail> invalidFields(
