@@ -1,6 +1,9 @@
 package se.kommunfix.ai;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -21,6 +24,8 @@ import org.springframework.util.StringUtils;
 class AiConfiguration {
 
     static final String API_KEY_PROPERTY = "kommunfix.ai.google-api-key";
+
+    private static final Logger LOG = LoggerFactory.getLogger(AiConfiguration.class);
 
     @Bean
     @Conditional(NoGoogleApiKey.class)
@@ -52,6 +57,27 @@ class AiConfiguration {
     @Bean
     CaseSuggestionService caseSuggestionService(ImageAnalyzer analyzer, MetadataStripper stripper) {
         return new CaseSuggestionService(analyzer, stripper);
+    }
+
+    /** Logs once at startup which analyzer is active. Never logs the key. */
+    @Bean
+    SmartInitializingSingleton aiStartupLog(ImageAnalyzer analyzer, AiProperties properties) {
+        return () -> LOG.info(describe(analyzer, properties));
+    }
+
+    static String describe(ImageAnalyzer analyzer, AiProperties properties) {
+        if (analyzer instanceof GeminiImageAnalyzer) {
+            return "AI analysis: Gemini (model "
+                    + properties.geminiModel()
+                    + ", timeout "
+                    + properties.timeout().toSeconds()
+                    + " s). GOOGLE_API_KEY is set; images are sent to Google without metadata.";
+        }
+        if (analyzer instanceof FakeImageAnalyzer) {
+            return "AI analysis: FAKE analyzer (GOOGLE_API_KEY is not set). Every image gets the same"
+                    + " placeholder suggestion and nothing is sent to Google.";
+        }
+        return "AI analysis: custom analyzer " + analyzer.getClass().getName();
     }
 
     /** A non-blank GOOGLE_API_KEY is configured. */

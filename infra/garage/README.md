@@ -4,10 +4,27 @@
 single node via `docker-compose.yml`, configured by `garage.toml` in this folder.
 Secrets (`GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN`) come from `.env` and are never committed.
 
-## One-time setup (after the first `docker compose up -d`)
+## Setup (automatic)
 
-A fresh Garage node has no storage layout, bucket or access key. Run these once per machine
-(the data survives restarts in the `garage-meta`/`garage-data` volumes):
+A fresh Garage node has no storage layout, bucket or access key. The one-shot `garage-init`
+service in `docker-compose.yml` runs [`init.sh`](init.sh) on every `docker compose up`. It uses the
+Garage admin API (`GARAGE_ADMIN_TOKEN`) and does nothing if everything already exists:
+
+1. assigns the single node a storage role (zone `dc1`, 1 GiB) and applies the layout
+2. creates the private bucket `S3_BUCKET` (default `kommunfix-images`)
+3. imports the backend's key `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` from `.env`, so Garage and
+   the backend always use the same key
+4. allows that key to read, write and own the bucket
+
+`./scripts/init-env.sh` generates all of these values in `.env`. The key formats are what Garage
+requires: the key ID is `GK` + 24 hex characters, the secret is 64 hex characters. Check the
+result with `docker compose logs garage-init`; it ends with `Done.`. It never prints the secret or
+the admin token. `GarageInitScriptTest` runs the script against a real Garage container in CI.
+
+## Manual setup (fallback)
+
+Only needed if you don't use `garage-init`. The data survives restarts in the
+`garage-meta`/`garage-data` volumes:
 
 ```bash
 # Shortcut
@@ -44,5 +61,5 @@ Copy the printed **Key ID** and **Secret key** into your local `.env` as
 ## Reset
 
 ```bash
-docker compose down -v   # removes ALL local data (db + images), then redo the setup above
+docker compose down -v   # removes ALL local data (db + images); the next `up` sets Garage up again
 ```

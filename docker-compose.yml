@@ -1,6 +1,8 @@
 # Local development services for KommunFix.
-# Usage: cp .env.example .env  (fill in values)  &&  docker compose up -d
-# Garage needs a one-time layout + bucket setup, see infra/garage/README.md.
+# Usage: ./scripts/init-env.sh  &&  docker compose up -d
+#   (init-env creates .env with random secrets; docker compose reads .env automatically)
+# garage-init sets up the Garage layout, bucket and the backend's S3 key on first start.
+# Backend in Docker too (instead of IntelliJ):  docker compose --profile app up -d --build
 
 services:
   db:
@@ -25,8 +27,8 @@ services:
     restart: unless-stopped
     environment:
       # Secrets come from .env, never from the committed garage.toml.
-      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?Set GARAGE_RPC_SECRET in .env (openssl rand -hex 32)}
-      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?Set GARAGE_ADMIN_TOKEN in .env (openssl rand -base64 32)}
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?Set GARAGE_RPC_SECRET in .env (./scripts/init-env.sh)}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?Set GARAGE_ADMIN_TOKEN in .env (./scripts/init-env.sh)}
     ports:
       - "127.0.0.1:${GARAGE_S3_PORT:-3900}:3900" # S3 API
       - "127.0.0.1:${GARAGE_ADMIN_PORT:-3903}:3903" # Admin API
@@ -34,6 +36,47 @@ services:
       - ./infra/garage/garage.toml:/etc/garage.toml:ro
       - garage-meta:/var/lib/garage/meta
       - garage-data:/var/lib/garage/data
+
+  # One-shot setup on every start (does nothing if everything exists): storage layout, the private
+  # image bucket and the backend's S3 key, imported from .env so it matches the backend's config.
+  garage-init:
+    image: curlimages/curl:8.17.0
+    depends_on:
+      - garage
+    entrypoint: ["sh", "/init.sh"]
+    environment:
+      GARAGE_ADMIN_URL: http://garage:3903
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?Set GARAGE_ADMIN_TOKEN in .env (./scripts/init-env.sh)}
+      S3_BUCKET: ${S3_BUCKET:-kommunfix-images}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+    volumes:
+      - ./infra/garage/init.sh:/init.sh:ro
+    restart: "no"
+
+  # Optional: the backend in Docker (profile "app"), for testing without IntelliJ.
+  # Swagger UI: http://localhost:8080/swagger-ui.html
+  backend:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      # Inside the compose network Garage is "garage", not localhost.
+      S3_ENDPOINT: http://garage:3900
+      S3_REGION: ${S3_REGION:-garage}
+      S3_BUCKET: ${S3_BUCKET:-kommunfix-images}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_PATH_STYLE_ACCESS: ${S3_PATH_STYLE_ACCESS:-true}
+      S3_PRESIGNED_URL_TTL: ${S3_PRESIGNED_URL_TTL:-5m}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
+    depends_on:
+      garage-init:
+        condition: service_completed_successfully
 
 volumes:
   db-data:

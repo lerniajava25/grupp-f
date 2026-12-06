@@ -60,6 +60,11 @@ public final class GeminiImageAnalyzer implements ImageAnalyzer, AutoCloseable {
         if (stripped.isEmpty()) {
             return Optional.empty();
         }
+        if (Thread.currentThread().isInterrupted()) {
+            // Checked up front: Future.get() returns an already finished result without looking at
+            // the interrupt flag, so an interrupted caller would otherwise sometimes get an answer.
+            return failed(new InterruptedException(), null);
+        }
         Prompt prompt = prompt(stripped.get(), contentType);
         Future<ChatResponse> call = null;
         try {
