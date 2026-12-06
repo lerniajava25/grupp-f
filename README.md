@@ -170,9 +170,9 @@ Maven comes via the wrapper (`./mvnw`), so there is nothing else to install.
    don't have one, e.g. Eclipse Temurin 25).
 4. In the run configuration dropdown (top right), choose **Backend** and press Run.
    Open <http://localhost:8080/api/health> → `{"status":"ok"}`.
-   The backend needs the running database and the `POSTGRES_*` values from `.env`, which the
-   shared **Backend** configuration does not set: start it from the command line for now (see
-   [From the command line](#from-the-command-line)).
+   The backend needs the running database: create `.env` and start the services first (see
+   [Local services](#local-services-database-and-image-storage)). The **Backend** configuration
+   loads `.env` itself, including the `POSTGRES_*` values.
 5. Run **All tests** to run the whole test suite with Maven.
 
 The shared run configurations live in `.run/` and are committed; the rest of `.idea/` is ignored.
@@ -248,21 +248,15 @@ curl http://localhost:8080/api/health  # → {"status":"ok"}
 `./mvnw verify` needs Docker running: the tests start their own PostGIS (and Garage) containers.
 They never use your local database or `.env`.
 
-The backend needs the PostGIS database and the `POSTGRES_*` values in its environment. Spring does
-**not** read `.env` itself, so export it into the shell that starts the backend:
+The backend needs the PostGIS database: create `.env` once (`./scripts/init-env.sh`) and start
+it with `docker compose up -d --wait db` (or `docker compose up -d` for Garage too) before
+`spring-boot:run`. The `-Dspring.config.import=…` flag above loads `.env` from the repository root,
+including the `POSTGRES_*` values, so nothing has to be exported; without the flag the backend has
+no database password. Flyway creates or updates the tables at startup.
 
-```bash
-# Once: cp .env.example .env, then fill in POSTGRES_PASSWORD, GARAGE_RPC_SECRET and
-# GARAGE_ADMIN_TOKEN (docker compose needs all three, even to start only the database).
-docker compose up -d --wait db         # start PostGIS (docker compose up -d starts Garage too)
-set -a; . ./.env; set +a               # export every value in .env into this shell (bash/zsh)
-./mvnw -pl backend spring-boot:run     # run the backend; Flyway creates/updates the tables
-curl http://localhost:8080/api/health  # → {"status":"ok"} (in another terminal)
-```
-
-Run the `set -a` line again in every new terminal. If the backend stops at startup with
-`password authentication failed for user "kommunfix"`, `.env` was not exported in this shell, or
-the database volume was created with another password (`docker compose down -v` wipes it). With
+If the backend stops at startup with `password authentication failed for user "kommunfix"`, `.env`
+was not loaded (missing flag), or the database volume was created with another password, for
+example before `init-env.sh` replaced `change-me` (`docker compose down -v` wipes the volume). With
 `Connection to localhost:5432 refused`, the database is not running (or `POSTGRES_PORT` differs).
 
 ## Repository layout
