@@ -1,0 +1,89 @@
+# Security
+
+Author: Lenzon González (@lenzxn)
+Purpose: what KommunFix protects today, what it does not protect yet, and how we plan to close the gaps.
+
+Every item is marked **BUILT** (in the code now, with the file that does it) or **PLANNED** (designed, not built).
+Paths are relative to `backend/src/main/java/se/kommunfix/` unless they start with a top-level folder.
+
+## 1. Principles
+
+| # | Principle | What it means in practice |
+|---|-----------|---------------------------|
+| P1 | **The backend enforces every rule.** | The frontend is never trusted. Hiding a button is not security: anyone can send the same HTTP request with `curl`. Every check happens in the backend. |
+| P2 | **Nothing secret goes to the frontend.** | API keys, database passwords and storage keys stay on the server. The browser only gets what the user may see. |
+| P3 | **As little personal data as possible.** | Collect only what a case needs. Log ids and error types, never content. Images, descriptions and positions can identify a person. |
+
+## 2. Protected today
+
+| Protection | Status | Where |
+|------------|--------|-------|
+| All input is validated on the backend: case fields (required, length, coordinate ranges, known category), ids must be UUIDs, images are checked by size and by their real file content (magic bytes), not only the declared type. | BUILT | `cases/CreateCaseRequest.java`, `cases/CaseService.java`, `storage/ImageValidator.java`, upload limits in `backend/src/main/resources/application.properties` |
+| Error responses never echo client input. They name invalid fields only; a bad id is reported as `/api/cases`, not as the text that was sent. | BUILT | `cases/CaseProblemHandler.java`, `image/ImageProblemHandler.java`, `storage/ImageValidator.java` |
+| Personal data is never logged. Every log line in the backend holds only a case id, an error type or a placeholder address. | BUILT | `cases/CaseSubmissionService.java`, `notification/SimulatedCaseSender.java`, `ai/CaseSuggestionService.java`, `ai/GeminiImageAnalyzer.java`; `notification/CaseMessage.java` prints only the id even if logged by mistake |
+| Secrets live only in `.env`. Code and config read them from the environment, with no default values. `.env` is git-ignored, and CI scans every push for leaked secrets. | BUILT | `backend/src/main/resources/application.properties`, `.gitignore`, `scripts/init-env.sh`, `.github/workflows/gitleaks.yml` |
+| Images are private. The bucket is never public; reading an image needs a short-lived signed URL (5 minutes by default). | BUILT | `storage/StorageService.java`, `infra/garage/init.sh` |
+| A case cannot be sent twice. The case's database row is locked while it is sent; a second request waits, then sees `SENT` and is refused. | BUILT | `cases/CaseRepository.java` (`findLockedById`), `cases/CaseSubmissionService.java`; proven by `CaseSubmissionConcurrencyTest` |
+| Status changes only go through one rule, `CaseStatus.canChangeTo`. A forbidden change gives `409` and changes nothing. | BUILT | `cases/CaseStatus.java`, `cases/Case.java` (`changeStatusTo`) |
+| Only the health actuator endpoint is exposed. | BUILT | `backend/src/main/resources/application.properties` |
+| Images sent to the AI have their metadata (GPS, camera) removed first. Licence plates are removed from AI text. | BUILT | `ai/MetadataStripper.java`, `ai/LicensePlateRedactor.java` |
+
+## 3. Not protected yet
+
+| Gap | Why it matters | Fix | Status |
+|-----|----------------|-----|--------|
+| **No login and no owner.** Anyone who knows a case id can read it, submit it, retry it and read its history. | The id is a random UUID (122 random bits), so it cannot be guessed. It works as a *capability*: knowing it is the permission. But it appears in URLs, so it can leak through browser history, logs, screenshots or a shared link. | Case key (section 4). | PLANNED |
+| **No limit on how many cases or images a client can create.** | One script can fill the database and the image storage. | Rate limit per client on `POST /api/cases` and `POST /api/images/analyze`. | PLANNED |
+| **Swagger UI (`/swagger-ui.html`) and `/v3/api-docs` are open.** | They list every endpoint. Useful locally, unnecessary in production. | Turn them off in the production profile. | PLANNED |
+| **The stored image keeps its original metadata.** Only the copy sent to the AI is stripped. | An image's GPS position can show where someone lives. | Strip metadata before storing, after reading the position. | PLANNED |
+| **Any `imageKey` is accepted when a case is created.** Only its format is checked. | A case could point to an image someone else uploaded, if the key is known. | Check that the image exists and belongs to the same reporter. | PLANNED |
+| **No HTTPS.** The backend speaks plain HTTP. | Fine on `localhost`; in production the traffic could be read. | HTTPS with a certificate in production (section 4). | PLANNED |
+
+## 4. Planned design: the same security with or without an account
+
+Reporting must work **without an account**. An account is a convenience, not a requirement.
+Both paths prove the same thing: *"I am allowed to touch this case."*
+
+### The case key
+
+```
+ create case ──▶ backend makes a random key ──▶ stores SHA-256(key) on the case
+                                             └─▶ sends the key once, in a cookie
+ later request ──▶ cookie carries the key ──▶ backend hashes it, compares ──▶ allow or 404
+```
+
+| Step | Rule | Status |
+|------|------|--------|
+| 1. Create | The backend generates a long random key (at least 256 bits, `SecureRandom`). | PLANNED |
+| 2. Store | Only `SHA-256(key)` is saved on the case. The key itself is never stored or logged. | PLANNED |
+| 3. Return | The key goes back **once**, in a cookie: `HttpOnly` (scripts cannot read it), `Secure` (HTTPS only), `SameSite=Strict` (not sent from other sites), with a set lifetime. | PLANNED |
+| 4. Check | Every later request for that case must carry the key. The backend hashes what it receives and compares it with the stored hash in constant time. No match gives `404`, the same as an unknown case, so nothing is revealed. | PLANNED |
+| 5. Scope | One key opens one case. Leaking one key exposes one case, not all of them. | PLANNED |
+| 6. Account | Logging in is an optional *alternative* proof ("this case is mine"). The check sits in the same place in the backend either way: one method decides access, whichever proof is presented. | PLANNED |
+| 7. Transport | HTTPS with a certificate in production. | PLANNED |
+
+A plain SHA-256 is enough here: the key is long and random, so it cannot be guessed or reversed.
+Slow password hashes (bcrypt) are for short, human-chosen passwords.
+
+## 5. Threats
+
+Assumes section 4 is built.
+
+| Where the attacker gets in | What they get | Is it usable? | What stops it |
+|----------------------------|---------------|---------------|---------------|
+| **Steals the database** | Case contents in plain text, and key *hashes*. | Contents: **yes**, they are readable. Hashes: no, a random key cannot be recovered from its hash, so the attacker cannot act as a reporter. | Hashing the keys. Database access only from the backend; secrets in `.env`. Case contents are not encrypted (see section 6). |
+| **Eavesdrops on the network** | Requests and cookies, if not encrypted. | Only without HTTPS. | HTTPS in production; `Secure` cookies are never sent over plain HTTP. |
+| **Runs a malicious script on our page (XSS)** | Can send requests *from the open page*, with the cookie attached by the browser. | Yes, while the page is open. It cannot **read or steal** the key (`HttpOnly`). | React escapes output by default, and the frontend never renders raw HTML (no `dangerouslySetInnerHTML` in `frontend/src`). PLANNED: a Content-Security-Policy header. |
+| **Another site triggers a request (CSRF)** | A request from the user's browser to our API. | No: the browser does not attach a `SameSite=Strict` cookie to a request started by another site. | `SameSite=Strict`. (Submit and retry have no body, so a plain HTML form on another site could reach them; the cookie rule is what stops it.) |
+| **Full control of the user's device** | Everything the user has: cookies, screen, keystrokes. | Yes. | Nothing in a web app can stop this. Out of scope. |
+
+## 6. What is still possible
+
+Said plainly, even after section 4 is built:
+
+- **A stolen database is readable.** Case texts, positions and image keys are stored in plain text. Encrypting them is not planned for the MVP.
+- **A script on our page can act for the user while the page is open.** `HttpOnly` stops theft of the key, not its use.
+- **A lost key is a lost case.** Without an account, a user who clears cookies or changes device cannot open the case again. That is the price of not needing an account.
+- **A shared device is shared access.** Anyone using the same browser profile has the same cookie.
+- **Images are only as safe as the storage server.** Private bucket and signed URLs protect against outsiders, not against someone with the storage keys.
+- **The recipient sees everything.** A municipality that receives a case gets its full content; that is the purpose of sending it.
