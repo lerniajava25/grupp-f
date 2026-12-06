@@ -1,0 +1,12 @@
+# Test database for every Spring test that needs one (merged with config/application.properties,
+# which sets other keys). A Testcontainers jdbc:tc: URL: the first connection starts a real
+# postgis/postgis container with this tag (the same as docker-compose.yml, checked by
+# TestDatabaseImageTest); Flyway then applies the migrations. TC_DAEMON=true keeps ONE container
+# for the whole test run, so tests share it: never assume the tables are empty.
+# The container's own throwaway credentials are used; these values only stop the main config from
+# needing POSTGRES_PASSWORD. Never H2 (AGENTS.md 4a).
+spring:
+  datasource:
+    url: jdbc:tc:postgis:17-3.7:///kommunfix?TC_DAEMON=true
+    username: test
+    password: test
