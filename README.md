@@ -111,6 +111,49 @@ More detail, including the development rules, is in [AGENTS.md](AGENTS.md).
   logged. The free Gemini tier may use what is sent to improve Google's products, see
   [AI analysis with Gemini](#ai-analysis-with-gemini-gdpr) and [AGENTS.md](AGENTS.md#4-security--privacy).
 
+## Testa själv
+
+Try the image analysis locally, without a frontend. You need Docker and JDK 25 (IntelliJ optional).
+
+1. **Clone and create your `.env`** (random secrets, nothing to fill in):
+   ```bash
+   git clone https://github.com/lerniajava25/grupp-f.git && cd grupp-f
+   ./scripts/init-env.sh
+   ```
+   For real AI suggestions, put your own free Gemini key in `.env`: `GOOGLE_API_KEY=...`
+   ([how to get one](#ai-analysis-with-gemini-gdpr)). Without a key you get a fixed placeholder
+   suggestion.
+2. **Start the services:** `docker compose up -d`. This starts PostGIS and Garage, and
+   `garage-init` creates the bucket and the backend's S3 key from `.env` automatically.
+3. **Start the backend:** in IntelliJ, pick the **Backend** run configuration and press Run. It
+   loads `.env` itself. Or run everything in Docker instead:
+   `docker compose --profile app up -d --build`. The startup log says which AI is active:
+   `AI analysis: Gemini (model …)` or `AI analysis: FAKE analyzer …`.
+4. **Open Swagger UI** at <http://localhost:8080/swagger-ui.html> → **POST /api/images/analyze** →
+   **Try it out** → choose an image → **Execute**. The response shows the metadata (GPS, time) and
+   the AI `suggestion`.
+
+Use only test images **without people, faces or licence plates** (the free Gemini tier may use what
+is sent, see [GDPR](#ai-analysis-with-gemini-gdpr)).
+
+**curl instead of Swagger:**
+
+```bash
+curl -sS -X POST http://localhost:8080/api/images/analyze \
+  -F "file=@path/to/test-image.jpg;type=image/jpeg"
+```
+
+**If something doesn't work:**
+
+- *Port already in use* (e.g. another Postgres on 5432): change `POSTGRES_PORT`, `GARAGE_S3_PORT`
+  or `BACKEND_PORT` in `.env`. If you change `GARAGE_S3_PORT`, also change `S3_ENDPOINT` for
+  IntelliJ.
+- *Upload fails with a storage error:* check `docker compose logs garage-init` (it should end with
+  `Done.`).
+- *`suggestion` is `null`:* Gemini failed, timed out or the free quota is used up (HTTP 429), or the
+  image is HEIC/WebP. The backend log names the error type.
+- *Start over:* `docker compose down -v` wipes all local data. The next `up` sets everything up again.
+
 ## Quick start
 
 **Prerequisites:** IntelliJ IDEA (Community or Ultimate), JDK 25, Docker with Docker Compose v2.
@@ -137,17 +180,20 @@ The shared run configurations live in `.run/` and are committed; the rest of `.i
 ### Local services (database and image storage)
 
 ```bash
-# 1. Configure local environment
-cp .env.example .env
-#    fill in POSTGRES_PASSWORD, GARAGE_RPC_SECRET (openssl rand -hex 32)
-#    and GARAGE_ADMIN_TOKEN (openssl rand -base64 32)
+# 1. Create .env with random secrets (only empty values are filled; safe to run again)
+./scripts/init-env.sh
 
-# 2. Start PostGIS + Garage
+# 2. Start PostGIS + Garage. garage-init sets up the layout, the bucket and the backend's S3 key
+#    from .env on first start (no manual steps).
 docker compose up -d
 
-# 3. First time only: set up the Garage layout, bucket and backend key
-#    see infra/garage/README.md, then put the S3 key into .env
+# Optional: also run the backend in Docker (port BACKEND_PORT, default 8080)
+docker compose --profile app up -d --build
 ```
+
+The IntelliJ **Backend** run configuration loads `.env` from the repository root
+(`-Dspring.config.import=optional:file:../.env[.properties]`), including `GOOGLE_API_KEY` and
+`GEMINI_MODEL`. Environment variables still win over `.env`. Values in `.env` must not be quoted.
 
 Stop services with `docker compose down` (add `-v` to wipe all local data).
 
@@ -193,6 +239,10 @@ Run from the repository root:
 ```bash
 ./mvnw verify                          # build, tests + all quality gates (same as CI)
 ./mvnw spotless:apply                  # fix formatting
+./mvnw -pl backend spring-boot:run \
+  -Dspring-boot.run.jvmArguments="-Dspring.config.import=optional:file:../.env[.properties]"
+                                       # run the backend with .env
+curl http://localhost:8080/api/health  # → {"status":"ok"}
 ```
 
 `./mvnw verify` needs Docker running: the tests start their own PostGIS (and Garage) containers.
@@ -224,7 +274,8 @@ mvnw, .mvn/         Maven wrapper, run from the repo root
 backend/            Spring Boot 4 (Java 25), package se.kommunfix
 frontend/           React + Vite + TypeScript (npm ci, npm run lint, npm test, npm run build)
 infra/garage/       Garage config + bucket setup guide
-docker-compose.yml  PostGIS + Garage for local development
+docker-compose.yml  PostGIS + Garage (+ garage-init, optional backend) for local development
+scripts/init-env.sh Creates .env with random secrets
 .env.example        Template for local config (no real secrets)
 ```
 

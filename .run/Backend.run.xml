@@ -3,6 +3,7 @@
     <option name="MAIN_CLASS_NAME" value="se.kommunfix.KommunFixApplication" />
     <module name="kommunfix-backend" />
     <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$/backend" />
+    <option name="VM_PARAMETERS" value="-Dspring.config.import=optional:file:../.env[.properties]" />
     <method v="2">
       <option name="Make" enabled="true" />
     </method>
