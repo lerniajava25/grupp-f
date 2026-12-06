@@ -1,6 +1,8 @@
 # KommunFix
 
-> **Status:** project foundation only. No features yet. The backend exposes `GET /api/health`.
+> **Status:** early development. The backend exposes `GET /api/health`, `POST /api/images/analyze`
+> ([docs/api-images.md](docs/api-images.md)) and `POST /api/cases`, `GET /api/cases/{id}`
+> ([docs/api-cases.md](docs/api-cases.md)).
 
 ## The idea
 
@@ -168,6 +170,9 @@ Maven comes via the wrapper (`./mvnw`), so there is nothing else to install.
    don't have one, e.g. Eclipse Temurin 25).
 4. In the run configuration dropdown (top right), choose **Backend** and press Run.
    Open <http://localhost:8080/api/health> → `{"status":"ok"}`.
+   The backend needs the running database: create `.env` and start the services first (see
+   [Local services](#local-services-database-and-image-storage)). The **Backend** configuration
+   loads `.env` itself, including the `POSTGRES_*` values.
 5. Run **All tests** to run the whole test suite with Maven.
 
 The shared run configurations live in `.run/` and are committed; the rest of `.idea/` is ignored.
@@ -239,6 +244,20 @@ Run from the repository root:
                                        # run the backend with .env
 curl http://localhost:8080/api/health  # → {"status":"ok"}
 ```
+
+`./mvnw verify` needs Docker running: the tests start their own PostGIS (and Garage) containers.
+They never use your local database or `.env`.
+
+The backend needs the PostGIS database: create `.env` once (`./scripts/init-env.sh`) and start
+it with `docker compose up -d --wait db` (or `docker compose up -d` for Garage too) before
+`spring-boot:run`. The `-Dspring.config.import=…` flag above loads `.env` from the repository root,
+including the `POSTGRES_*` values, so nothing has to be exported; without the flag the backend has
+no database password. Flyway creates or updates the tables at startup.
+
+If the backend stops at startup with `password authentication failed for user "kommunfix"`, `.env`
+was not loaded (missing flag), or the database volume was created with another password, for
+example before `init-env.sh` replaced `change-me` (`docker compose down -v` wipes the volume). With
+`Connection to localhost:5432 refused`, the database is not running (or `POSTGRES_PORT` differs).
 
 ## Repository layout
 
