@@ -27,6 +27,14 @@
         <spring-ai.version>2.1.0</spring-ai.version>
         <!-- springdoc 3.2 is built against Spring Boot 4.2. -->
         <springdoc.version>3.2.1</springdoc.version>
+        <twelvemonkeys.version>3.15.3</twelvemonkeys.version>
+        <nightmonkeys.version>1.1.0</nightmonkeys.version>
+        <!-- Where libheif is looked up (System.loadLibrary): Homebrew on Apple Silicon and Intel,
+             Debian/Ubuntu (x86_64, arm64). Folders that don't exist are ignored. The same list is
+             used by the IntelliJ run configuration and backend/Dockerfile. -->
+        <native.library.path>/opt/homebrew/lib:/usr/local/lib:/usr/lib/x86_64-linux-gnu:/usr/lib/aarch64-linux-gnu:/usr/lib</native.library.path>
+        <!-- JaCoCo fills argLine; empty default so @{argLine} always resolves. -->
+        <argLine></argLine>
         <spotless.version>3.12.0</spotless.version>
         <google-java-format.version>2.0.0</google-java-format.version>
         <spotbugs-maven-plugin.version>4.10.5.0</spotbugs-maven-plugin.version>
@@ -115,6 +123,20 @@
             <artifactId>spring-ai-google-genai</artifactId>
         </dependency>
 
+        <!-- AI copy of an image (se.kommunfix.ai.AiImageConverter): WebP decoding in pure Java
+             (TwelveMonkeys) and HEIC via the system's libheif (NightMonkeys, Java FFM; needs
+             libheif + libde265 installed, see README). Both register as ImageIO readers. -->
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-webp</artifactId>
+            <version>${twelvemonkeys.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.github.gotson.nightmonkeys</groupId>
+            <artifactId>imageio-heif</artifactId>
+            <version>${nightmonkeys.version}</version>
+        </dependency>
+
         <!-- OpenAPI document (/v3/api-docs) and Swagger UI (/swagger-ui.html) for trying the API
              locally without a frontend. -->
         <dependency>
@@ -187,6 +209,20 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <!-- ./mvnw -pl backend spring-boot:run: .env + HEIC support (libheif). -->
+                    <jvmArguments>-Dspring.config.import=optional:file:../.env[.properties] --enable-native-access=ALL-UNNAMED -Djava.library.path=${native.library.path}</jvmArguments>
+                </configuration>
+            </plugin>
+
+            <!-- Tests may decode HEIC through libheif (Java FFM): allow native access and find the
+                 library. Keeps JaCoCo's agent (@{argLine}). -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>@{argLine} --enable-native-access=ALL-UNNAMED -Djava.library.path=${native.library.path}</argLine>
+                </configuration>
             </plugin>
 
             <!-- Formatting: google-java-format (AOSP style = 4-space indent, matches .editorconfig).
