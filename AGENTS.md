@@ -218,8 +218,8 @@ even when all checks are green.
 
 | Area (role) | Owns |
 |-------------|------|
-| Backend / business logic | `se.kommunfix.user`, `.cases`, `.municipality`, `.notification`, `.health`, DB schema/migrations |
-| Frontend / GeoData | `frontend/`, `se.kommunfix.geo`, municipality boundary data |
+| Backend / business logic | `se.kommunfix.user`, `.cases`, `.municipality`, `.notification`, `.health`, DB schema/migrations, municipality boundary data |
+| Frontend / GeoData | `frontend/`, `se.kommunfix.geo` |
 | AI / integration / CI/CD | `se.kommunfix.ai`, `.metadata`, `.storage`, `.github/`, build config (`pom.xml`, quality gates), `docker-compose.yml`, `infra/` |
 
 Shared files (`README.md`, `AGENTS.md`, `CONTRIBUTING.md`) and cross-cutting changes need approval

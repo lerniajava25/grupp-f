@@ -1,6 +1,6 @@
 # Case lifecycle
 
-Author: Lenzon González (@lenzxn)
+Author: Lenson Gonzalez (@lenzxn)
 Purpose: how a case moves from draft to delivered, what happens when delivery fails, and when a case is deleted.
 
 Every item is marked **BUILT** (in the code now, with the file that does it) or **PLANNED** (designed, not built).

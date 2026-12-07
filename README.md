@@ -76,8 +76,8 @@ More detail, including the development rules, is in [AGENTS.md](AGENTS.md).
 
 | Role | Focus |
 |------|-------|
-| **Backend / business logic** | Case, User, Municipality and Notification services, API design, database |
-| **Frontend / GeoData** | Frontend stack and UI, map and position confirmation, Geo, municipality boundary data |
+| **Backend / business logic** | Case, User, Municipality and Notification services, API design, database, municipality boundary data |
+| **Frontend / GeoData** | Frontend stack and UI, map and position confirmation, Geo |
 | **AI / integration / CI/CD** | AI and Metadata services, Garage/Storage integration, CI/CD pipeline, Docker |
 
 ## MVP vs later
