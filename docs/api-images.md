@@ -75,13 +75,36 @@ The suggestion is only a suggestion: the user reviews and edits it before sendin
 - **No `GOOGLE_API_KEY`:** a fixed placeholder suggestion (`category: "Övrigt"`, `isIssue: true`,
   the description says no AI is configured). Nothing is sent to Google.
 - **`suggestion: null`** (the request still succeeds with `200`) when the AI fails, times out
-  (after 20 s), is rate limited or out of quota (HTTP 429, not retried) or gives no usable answer, or for **HEIC and WebP** images (see below). An AI problem never causes an error
-  response.
+  (after 20 s), is rate limited or out of quota (HTTP 429, not retried) or gives no usable answer,
+  or when the image cannot be decoded (e.g. a HEIC when libheif is not installed). An AI problem
+  never causes an error response.
+- **All four formats get suggestions:** JPEG, PNG, WebP and HEIC (iPhone).
 
-**What the AI gets:** only the image, with **all metadata removed** first (EXIF incl. GPS, XMP,
-IPTC, comments, PNG text chunks), and its content type. Never the GPS position, capture time or
-any other metadata from the response. Metadata removal is implemented for JPEG and PNG; HEIC and
-WebP images are therefore not sent to the AI at all. The instruction (`ai/case-suggestion-prompt.txt`)
+**What the AI gets: an "AI copy", never the original.** `se.kommunfix.ai.AiImageConverter` makes
+it from the upload; the stored original is never changed:
+
+1. **Decode:** JPEG, PNG and WebP (TwelveMonkeys, pure Java). HEIC uses libheif through Java FFM
+   (NightMonkeys), see README "HEIC support".
+2. **Turn upright:** JPEG, PNG and WebP use the EXIF orientation (all 8 values). HEIC is turned
+   upright by libheif from its HEIF rotation/mirror properties, and its EXIF orientation is ignored
+   so an iPhone photo is not rotated twice.
+3. **Downscale:** to at most **1600 px** on the longest side, never upscaled, aspect ratio kept.
+4. **Re-encode** as **JPEG, quality 85**. Transparent areas become white.
+5. **No metadata:** decoded pixels carry none, so the copy has no EXIF, GPS, XMP or ICC. As a
+   final safety net, `MetadataStripper` checks the JPEG before it is sent.
+
+The AI gets the copy as `image/jpeg`, plus the prompt. It never gets the GPS position, capture
+time or any other metadata from the response. If the image cannot be decoded, the backend logs why
+(the format and the decoder error, never image data) and the response has `"suggestion": null`.
+
+**Logging** (never the key, image data or metadata values):
+- the AI copy, e.g. `AI copy: image/heic 3024x4032 -> JPEG 1200x1600, 245113 bytes`
+- the Gemini call, e.g. `Gemini answered in 2140 ms (sent 245113 bytes)`
+- on failure, the time, the root cause class, the HTTP status and Google's error code and message,
+  e.g. `Gemini analysis failed after 312 ms: ClientException, HTTP 429, RESOURCE_EXHAUSTED: Quota
+  exceeded …`. Anything that looks like an API key is masked.
+
+The instruction (`ai/case-suggestion-prompt.txt`)
 tells the model never to describe or identify people, faces or licence plates, and Swedish licence
 plate numbers in the answer are replaced by `[registreringsnummer]`.
 

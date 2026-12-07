@@ -134,7 +134,9 @@ Try the image analysis locally, without a frontend. You need Docker and JDK 25 (
 3. **Start the backend:** in IntelliJ, pick the **Backend** run configuration and press Run. It
    loads `.env` itself. Or run everything in Docker instead:
    `docker compose --profile app up -d --build`. The startup log says which AI is active:
-   `AI analysis: Gemini (model …)` or `AI analysis: FAKE analyzer …`.
+   `AI analysis: Gemini (model …)` or `AI analysis: FAKE analyzer …`, and whether HEIC (iPhone)
+   photos can be decoded: `AI image copy: … HEIC: yes (libheif)`. For HEIC outside Docker, install
+   libheif once, see [HEIC support](#heic-support-iphone-photos).
 4. **Open Swagger UI** at <http://localhost:8080/swagger-ui.html> → **POST /api/images/analyze** →
    **Try it out** → choose an image → **Execute**. The response shows the metadata (GPS, time) and
    the AI `suggestion`.
@@ -157,7 +159,8 @@ curl -sS -X POST http://localhost:8080/api/images/analyze \
 - *Upload fails with a storage error:* check `docker compose logs garage-init` (it should end with
   `Done.`).
 - *`suggestion` is `null`:* Gemini failed, timed out or the free quota is used up (HTTP 429), or the
-  image is HEIC/WebP. The backend log names the error type.
+  image could not be decoded (e.g. HEIC without libheif). The backend log says why: for Gemini the
+  root cause, the HTTP status and Google's error code and message.
 - *Start over:* `docker compose down -v` wipes all local data. The next `up` sets everything up again.
 
 ## Quick start
@@ -228,15 +231,35 @@ Free-tier limits are per Google project and can change; check yours at
 - **On the free tier Google may use prompts and images to improve its products** (Google's
   pricing page: "Used to improve our products: Yes" for the free tier, "No" for paid). Use **only
   test images without people, faces or licence plates**, and never real citizens' images.
-- **EXIF and GPS are stripped** before anything is sent: only the image pixels and the prompt leave
-  the backend, never the position, capture time or other metadata. HEIC and WebP (which we cannot
-  strip yet) are not sent at all.
+- **Only an "AI copy" is sent, never the original:** the image is decoded, turned upright,
+  downscaled to at most 1600 px and re-encoded as JPEG, so only pixels and the prompt leave the
+  backend. **EXIF and GPS are never sent** (the copy has no metadata, and it is checked by the
+  metadata stripper before sending). The original stays untouched in Garage.
 - **Licence plates are redacted in text**: Swedish plate numbers in the AI's answer become
   `[registreringsnummer]`, and the prompt tells the model never to describe people or plates.
 - **Images are stored privately** in Garage (no public access, short-lived presigned URLs only).
 - **Production would need a paid tier** (content not used to improve Google's products, with a
   data processing agreement) **or another provider**. The provider sits behind the `ImageAnalyzer`
   interface in `se.kommunfix.ai`, so it can be replaced without touching other packages.
+
+### HEIC support (iPhone photos)
+
+The AI copy decodes JPEG, PNG and WebP in pure Java. **HEIC** (the iPhone default) needs the
+native library **libheif**, used through Java's FFM API (NightMonkeys `imageio-heif`). The backend
+Docker image and CI already include it. To get HEIC suggestions when you run the backend from
+IntelliJ or `./mvnw`, install it once:
+
+```bash
+brew install libheif                                   # macOS (Homebrew)
+sudo apt install libheif-dev libheif-plugin-libde265   # Ubuntu / Debian / WSL
+```
+
+That's all: the **Backend** run configuration, `spring-boot:run` and the tests already pass
+`--enable-native-access=ALL-UNNAMED` and a `java.library.path` covering Homebrew and Debian/Ubuntu.
+On Windows, run the backend in Docker (`docker compose --profile app up -d --build`). Without
+libheif everything else works; HEIC images are still stored, but get `"suggestion": null`, and the
+startup log says `HEIC: NO, libheif not found`. `./mvnw verify` needs libheif, because a test
+decodes a real HEIC photo.
 
 ### From the command line
 
@@ -245,9 +268,7 @@ Run from the repository root:
 ```bash
 ./mvnw verify                          # build, tests + all quality gates (same as CI)
 ./mvnw spotless:apply                  # fix formatting
-./mvnw -pl backend spring-boot:run \
-  -Dspring-boot.run.jvmArguments="-Dspring.config.import=optional:file:../.env[.properties]"
-                                       # run the backend with .env
+./mvnw -pl backend spring-boot:run     # run the backend (loads .env, HEIC via libheif)
 curl http://localhost:8080/api/health  # → {"status":"ok"}
 ```
 
