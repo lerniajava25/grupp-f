@@ -4,6 +4,9 @@
     <module name="kommunfix-backend" />
     <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$/backend" />
     <option name="VM_PARAMETERS" value="-Dspring.config.import=optional:file:../.env[.properties]" />
+    <envs>
+      <env name="JDK_JAVA_OPTIONS" value="--enable-native-access=ALL-UNNAMED -Djava.library.path=/opt/homebrew/lib:/usr/local/lib:/usr/lib/x86_64-linux-gnu:/usr/lib/aarch64-linux-gnu:/usr/lib" />
+    </envs>
     <method v="2">
       <option name="Make" enabled="true" />
     </method>

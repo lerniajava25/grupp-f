@@ -55,14 +55,32 @@ class AiConfiguration {
     }
 
     @Bean
-    CaseSuggestionService caseSuggestionService(ImageAnalyzer analyzer, MetadataStripper stripper) {
-        return new CaseSuggestionService(analyzer, stripper);
+    AiImageConverter aiImageConverter(MetadataStripper stripper) {
+        return new AiImageConverter(stripper);
+    }
+
+    @Bean
+    CaseSuggestionService caseSuggestionService(
+            ImageAnalyzer analyzer, AiImageConverter aiImageConverter) {
+        return new CaseSuggestionService(analyzer, aiImageConverter);
     }
 
     /** Logs once at startup which analyzer is active. Never logs the key. */
     @Bean
     SmartInitializingSingleton aiStartupLog(ImageAnalyzer analyzer, AiProperties properties) {
-        return () -> LOG.info(describe(analyzer, properties));
+        return () -> {
+            LOG.info(describe(analyzer, properties));
+            LOG.info(describeImageSupport());
+        };
+    }
+
+    static String describeImageSupport() {
+        boolean heic = AiImageConverter.canDecode("image/heic");
+        return "AI image copy: decodes JPEG, PNG, WebP; HEIC: "
+                + (heic
+                        ? "yes (libheif)"
+                        : "NO, libheif not found: HEIC images get suggestion null (README: HEIC"
+                                + " support)");
     }
 
     static String describe(ImageAnalyzer analyzer, AiProperties properties) {
