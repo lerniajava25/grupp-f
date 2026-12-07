@@ -3,7 +3,10 @@
 > **Status:** early development. The backend exposes `GET /api/health`, `POST /api/images/analyze`
 > ([docs/api-images.md](docs/api-images.md)) and the case API: create, read, approve and send
 > (to a simulated recipient), retry and history under `/api/cases`
-> ([docs/api-cases.md](docs/api-cases.md)).
+> ([docs/api-cases.md](docs/api-cases.md)), and `POST /api/municipalities/lookup`
+> ([docs/api-municipalities.md](docs/api-municipalities.md)). The municipality registry has **no
+> boundary data yet**, so the lookup answers 404 everywhere until it is added: SCB's simplified
+> boundaries failed our 27-point test, and Lantmäteriet's boundaries are on order.
 
 ## The idea
 
@@ -101,6 +104,8 @@ More detail, including the development rules, is in [AGENTS.md](AGENTS.md).
 
 ## Known limitations
 
+- **No municipality boundaries yet:** the registry table exists but is empty, so every lookup is 404
+  ([why](docs/api-municipalities.md)). Lantmäteriet's boundaries are on order.
 - **Municipality integration:** municipalities have no common intake API. Email (or a simulated
   recipient) is used for now, and contact details must be maintained manually.
 - **Missing GPS:** many images lack location data (stripped by the phone, app or screenshot). The user
