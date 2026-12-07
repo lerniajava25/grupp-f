@@ -100,6 +100,10 @@ gates (see §7). Fix formatting with `./mvnw spotless:apply`.
   production needs a paid tier or another provider (README, "AI analysis with Gemini").
 - Validate all input on the backend (`spring-boot-starter-validation`); never trust the client.
 - Expose only the actuator endpoints that are needed (currently `health`).
+- **Read [docs/security.md](docs/security.md) and [docs/case-lifecycle.md](docs/case-lifecycle.md)
+  before changing anything in `se.kommunfix.cases`, `se.kommunfix.notification` or access control**
+  (login, case keys, who may read or change a case). They list what is built, what is planned and
+  where.
 
 ## 4a. Database
 
