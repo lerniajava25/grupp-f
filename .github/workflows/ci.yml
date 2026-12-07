@@ -27,6 +27,15 @@ jobs:
           java-version: "25"
           cache: maven
 
+      # HEIC (iPhone) decoding for the AI image copy needs libheif + its HEVC plugin; the tests
+      # decode a real HEIC fixture (se.kommunfix.ai.AiImageConverterTest).
+      - name: Install libheif (HEIC decoding)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libheif1 libheif-plugin-libde265
+          # System.loadLibrary("heif") needs the unversioned name (normally from libheif-dev).
+          sudo ln -sf libheif.so.1 /usr/lib/x86_64-linux-gnu/libheif.so
+
       # Runs tests + ArchUnit, Spotless, SpotBugs and JaCoCo (min. 80% line coverage).
       - name: ./mvnw verify (repo root, all modules, all quality gates)
         run: ./mvnw -B verify

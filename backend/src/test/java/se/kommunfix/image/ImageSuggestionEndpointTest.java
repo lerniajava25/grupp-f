@@ -173,15 +173,21 @@ class ImageSuggestionEndpointTest {
     }
 
     @Test
-    void heicIsStoredButNotSentToTheAnalyzer() throws Exception {
+    void heicIsStoredAndItsAiCopyIsSentWithoutGps() throws Exception {
         upload(
                         "IMG.heic",
                         "image/heic",
                         ImageAnalyzeControllerTest.fixture("/metadata/heic-with-gps.heic"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.contentType").value("image/heic"))
-                .andExpect(jsonPath("$.suggestion").value(nullValue()));
-        assertThat(analyzer.received).isEmpty();
+                .andExpect(jsonPath("$.latitude").value(closeTo(57.7066, 1e-6)))
+                .andExpect(jsonPath("$.suggestion.category").value("Övrigt"));
+        assertThat(analyzer.received).hasSize(1);
+        assertThat(
+                        ImageMetadataReader.readMetadata(
+                                        new ByteArrayInputStream(analyzer.received.get(0)))
+                                .getFirstDirectoryOfType(GpsDirectory.class))
+                .isNull();
     }
 
     @Test
