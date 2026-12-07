@@ -39,9 +39,10 @@ Backend services, one package each under `se.kommunfix` (organise by feature, no
 | Metadata | `se.kommunfix.metadata` | EXIF/GPS extraction; strip sensitive metadata. |
 | Notification | `se.kommunfix.notification` | Send approved cases by email or to a simulated recipient. |
 
-(`cases` because `case` is a Java keyword.) `cases`, `storage`, `ai`, `metadata` and `notification`
-exist (`notification` with a simulated recipient only); `user`, `geo` and `municipality` do not exist
-yet. Create them test-first as features arrive.
+(`cases` because `case` is a Java keyword.) `cases`, `storage`, `ai`, `metadata`, `notification` and
+`municipality` exist (`notification` with a simulated recipient only; `municipality` with an empty
+registry: no boundary data yet, see [docs/api-municipalities.md](docs/api-municipalities.md)); `user`
+and `geo` do not exist yet. Create them test-first as features arrive.
 
 | Part | Where | Notes |
 |------|-------|-------|
@@ -52,7 +53,7 @@ yet. Create them test-first as features arrive.
 | AI analysis | `se.kommunfix.ai` | Provider-independent core: `ImageAnalyzer` interface, `SuggestionParser` (strict JSON, licence plates redacted), prompt in `ai/case-suggestion-prompt.txt`, `MetadataStripper` (no metadata/GPS ever reaches the AI). `GeminiImageAnalyzer` (Spring AI 2.1, Google GenAI chat model, 20 s timeout, no retries, any error → no suggestion) when `GOOGLE_API_KEY` is set; otherwise `FakeImageAnalyzer`. Config: `GOOGLE_API_KEY`, `GEMINI_MODEL` (default `gemini-3.8-flash`). Tests never call Gemini (mocked `ChatModel`, local HTTP stub); `GeminiSmokeIT` is a manual opt-in smoke test. |
 | CI | `.github/workflows/ci.yml` | `./mvnw verify` from the repo root; frontend job always runs lint, test and build. |
 
-Endpoints today: `GET /api/health` → `{"status":"ok"}`, `POST /api/cases`, `GET /api/cases/{id}`, `POST /api/cases/{id}/submit`, `POST /api/cases/{id}/retry` and `GET /api/cases/{id}/events` (create/read a case, approve and send it to a simulated recipient, retry a failed delivery, read its history; tables `cases` and `case_events`; documented in [docs/api-cases.md](docs/api-cases.md)), and `POST /api/images/analyze` (upload → EXIF/GPS metadata → private storage; documented in [docs/api-images.md](docs/api-images.md)).
+Endpoints today: `GET /api/health` → `{"status":"ok"}`, `POST /api/cases`, `GET /api/cases/{id}`, `POST /api/cases/{id}/submit`, `POST /api/cases/{id}/retry` and `GET /api/cases/{id}/events` (create/read a case, approve and send it to a simulated recipient, retry a failed delivery, read its history; tables `cases` and `case_events`; documented in [docs/api-cases.md](docs/api-cases.md)), `POST /api/images/analyze` (upload → EXIF/GPS metadata → private storage; documented in [docs/api-images.md](docs/api-images.md)), and `POST /api/municipalities/lookup` (position → municipality code and name, table `municipalities`; answers 404 everywhere until boundary data is added; documented in [docs/api-municipalities.md](docs/api-municipalities.md)).
 
 ## 3. Development workflow: TDD (Red → Green → Refactor)
 
@@ -218,8 +219,8 @@ even when all checks are green.
 
 | Area (role) | Owns |
 |-------------|------|
-| Backend / business logic | `se.kommunfix.user`, `.cases`, `.municipality`, `.notification`, `.health`, DB schema/migrations |
-| Frontend / GeoData | `frontend/`, `se.kommunfix.geo`, municipality boundary data |
+| Backend / business logic | `se.kommunfix.user`, `.cases`, `.municipality`, `.notification`, `.health`, DB schema/migrations, municipality boundary data |
+| Frontend / GeoData | `frontend/`, `se.kommunfix.geo` |
 | AI / integration / CI/CD | `se.kommunfix.ai`, `.metadata`, `.storage`, `.github/`, build config (`pom.xml`, quality gates), `docker-compose.yml`, `infra/` |
 
 Shared files (`README.md`, `AGENTS.md`, `CONTRIBUTING.md`) and cross-cutting changes need approval
