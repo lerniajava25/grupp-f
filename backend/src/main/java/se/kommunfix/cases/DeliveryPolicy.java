@@ -10,7 +10,7 @@ import java.util.Optional;
  * {@code kommunfix.delivery.pauses}. With N pauses a case gets N + 1 attempts; after the last
  * failed one it needs a person (NEEDS_ATTENTION). Pure logic, no Spring.
  */
-class DeliveryPolicy {
+final class DeliveryPolicy {
 
     private final List<Duration> pauses;
 
