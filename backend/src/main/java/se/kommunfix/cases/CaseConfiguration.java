@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Configuration;
  * CaseJobsConfiguration}): tests call the services directly.
  */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(DeliveryProperties.class)
+@EnableConfigurationProperties({DeliveryProperties.class, CleanupProperties.class})
 class CaseConfiguration {
 
     /** The time source of the background services; tests replace it. */
