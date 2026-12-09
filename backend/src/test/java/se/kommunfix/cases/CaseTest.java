@@ -128,43 +128,4 @@ class CaseTest {
         reported.changeStatusTo(CaseStatus.SENT);
         assertThat(reported.deliveryAttempts()).isEqualTo(3);
     }
-
-    @Test
-    void theLimitIsThreeAttemptsInTotal() {
-        assertThat(Case.MAX_DELIVERY_ATTEMPTS).isEqualTo(3);
-    }
-
-    @Test
-    void aRetryIsAllowedForAFailedCaseBelowTheLimit() {
-        Case reported = failedOnce();
-        reported.recordFailedDelivery();
-
-        reported.checkRetryAllowed();
-
-        assertThat(reported.deliveryAttempts()).isEqualTo(Case.MAX_DELIVERY_ATTEMPTS - 1);
-    }
-
-    @Test
-    void aRetryAfterThreeFailedAttemptsIsRejected() {
-        Case reported = failedOnce();
-        reported.recordFailedDelivery();
-        reported.recordFailedDelivery();
-
-        assertThatThrownBy(reported::checkRetryAllowed)
-                .isInstanceOf(DeliveryAttemptsExhaustedException.class);
-        assertThat(reported.getStatus()).isEqualTo(CaseStatus.DELIVERY_FAILED);
-    }
-
-    @Test
-    void onlyAFailedCaseCanBeRetried() {
-        Case draft = draft();
-        Case sent = draft();
-        sent.changeStatusTo(CaseStatus.SUBMITTED);
-        sent.changeStatusTo(CaseStatus.SENT);
-
-        assertThatThrownBy(draft::checkRetryAllowed)
-                .isInstanceOf(IllegalStatusChangeException.class);
-        assertThatThrownBy(sent::checkRetryAllowed)
-                .isInstanceOf(IllegalStatusChangeException.class);
-    }
 }

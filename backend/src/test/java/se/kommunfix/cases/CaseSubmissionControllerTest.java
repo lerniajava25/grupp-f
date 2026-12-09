@@ -21,7 +21,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import se.kommunfix.ai.Category;
 
 /**
- * POST /api/cases/{id}/submit and /retry over MockMvc: status codes and problem bodies. {@link
+ * POST /api/cases/{id}/submit over MockMvc: status codes and problem bodies. {@link
  * CaseSubmissionService} is a mock.
  */
 @WebMvcTest(controllers = CaseSubmissionController.class)
@@ -63,24 +63,15 @@ class CaseSubmissionControllerTest {
     // ---------------------------------------------------------------- submit
 
     @Test
-    void submitReturnsTheSentCase() throws Exception {
-        when(service.submit(ID)).thenReturn(caseWith(CaseStatus.SENT));
+    void submitReturnsTheSubmittedCase() throws Exception {
+        when(service.submit(ID)).thenReturn(caseWith(CaseStatus.SUBMITTED));
 
         postTo(CASE_URL + "/submit")
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.id").value(ID.toString()))
-                .andExpect(jsonPath("$.status").value("SENT"))
+                .andExpect(jsonPath("$.status").value("SUBMITTED"))
                 .andExpect(jsonPath("$.category").value("Gatubelysning"));
-    }
-
-    @Test
-    void aFailedDeliveryIsStill200WithStatusDeliveryFailed() throws Exception {
-        when(service.submit(ID)).thenReturn(caseWith(CaseStatus.DELIVERY_FAILED));
-
-        postTo(CASE_URL + "/submit")
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("DELIVERY_FAILED"));
     }
 
     @Test
@@ -108,44 +99,12 @@ class CaseSubmissionControllerTest {
         verifyNoInteractions(service);
     }
 
-    // ---------------------------------------------------------------- retry
+    // ---------------------------------------------------------------- retry (removed)
 
     @Test
-    void retryReturnsTheCase() throws Exception {
-        when(service.retry(ID)).thenReturn(caseWith(CaseStatus.SENT));
-
-        postTo(CASE_URL + "/retry")
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("SENT"));
-    }
-
-    @Test
-    void retryingACaseThatHasNotFailedIs409() throws Exception {
-        when(service.retry(ID))
-                .thenThrow(new IllegalStatusChangeException(CaseStatus.DRAFT, CaseStatus.SENT));
-
-        ResultActions result = postTo(CASE_URL + "/retry");
-
-        problem(result, 409, "Otillåten statusändring", CASE_URL + "/retry");
-        result.andExpect(jsonPath("$.currentStatus").value("DRAFT"));
-    }
-
-    @Test
-    void aRetryAfterTheLastAttemptIs409WithItsOwnTitle() throws Exception {
-        when(service.retry(ID)).thenThrow(new DeliveryAttemptsExhaustedException());
-
-        ResultActions result = postTo(CASE_URL + "/retry");
-
-        problem(result, 409, "Inga fler leveransförsök", CASE_URL + "/retry");
-        result.andExpect(jsonPath("$.currentStatus").value("DELIVERY_FAILED"))
-                .andExpect(jsonPath("$.maxAttempts").value(Case.MAX_DELIVERY_ATTEMPTS));
-    }
-
-    @Test
-    void retryOfAnUnknownCaseIs404() throws Exception {
-        when(service.retry(ID)).thenThrow(new CaseNotFoundException());
-
-        problem(postTo(CASE_URL + "/retry"), 404, "Ärendet finns inte", CASE_URL + "/retry");
+    void thereIsNoRetryEndpointAnyMore() throws Exception {
+        mvc.perform(post(CASE_URL + "/retry")).andExpect(status().isNotFound());
+        verifyNoInteractions(service);
     }
 
     @Test

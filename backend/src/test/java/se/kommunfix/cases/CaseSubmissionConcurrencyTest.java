@@ -1,13 +1,10 @@
 package se.kommunfix.cases;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -20,35 +17,41 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import se.kommunfix.ai.Category;
 import se.kommunfix.notification.CaseMessage;
 import se.kommunfix.notification.CaseSender;
 
 /**
- * What this proves: when two people approve the same case at the same moment, the case is sent
- * once, not twice.
+ * What this proves: a submitted case is sent once, not twice, even when two delivery workers (two
+ * backend instances) run at the same moment, and a worker never waits for a case another
+ * transaction is holding.
  *
- * <p>How: request A starts sending and is held inside the sender. Request B for the same case then
- * starts. The test waits until PostgreSQL itself reports that B is waiting for A's row lock. Then A
- * is let go. A must end with SENT, B must be refused (the case is no longer a DRAFT), and the
- * sender must have been called exactly once. Without the lock in {@link
- * CaseRepository#findLockedById}, B never waits and the wait below times out.
+ * <p>How: the sender holds the delivery of the test's own case until {@link BlockingSender#release}
+ * is opened (other due cases in the shared test database pass straight through). Worker A is held
+ * there; worker B then runs to the end. B must not have sent the case. Then A is let go and the
+ * case ends SENT, sent exactly once. In the second test another transaction locks the case's row; a
+ * worker must finish without waiting and without sending it ({@code SKIP LOCKED}).
  *
  * <p>No fixed sleeps: every wait is for a condition, with generous time limits for slow CI.
  */
-@SpringBootTest
+@SpringBootTest(properties = "kommunfix.delivery.batch-size=10000")
 class CaseSubmissionConcurrencyTest {
 
     private static final Duration PATIENCE = Duration.ofSeconds(60);
 
-    /** Holds every delivery until {@link #release} is opened, and counts the calls. */
+    /** Holds the delivery of {@link #target} until {@link #release} opens, and counts its calls. */
     static final class BlockingSender implements CaseSender {
+        volatile UUID target;
         final CountDownLatch entered = new CountDownLatch(1);
         final CountDownLatch release = new CountDownLatch(1);
         final AtomicInteger calls = new AtomicInteger();
 
         @Override
         public void send(CaseMessage message) {
+            if (!message.caseId().equals(target)) {
+                return;
+            }
             calls.incrementAndGet();
             entered.countDown();
             try {
@@ -71,23 +74,14 @@ class CaseSubmissionConcurrencyTest {
         }
     }
 
-    @Autowired private CaseSubmissionService service;
+    @Autowired private CaseDeliveryService delivery;
+    @Autowired private CaseSubmissionService submission;
     @Autowired private CaseRepository repository;
     @Autowired private BlockingSender sender;
+    @Autowired private TransactionTemplate transactions;
     @Autowired private JdbcTemplate jdbc;
 
-    /** Connections that PostgreSQL reports as waiting for a lock held by another transaction. */
-    private int transactionsWaitingForALock() {
-        Integer waiting =
-                jdbc.queryForObject(
-                        "select count(*) from pg_stat_activity"
-                                + " where wait_event_type = 'Lock' and datname = current_database()",
-                        Integer.class);
-        return waiting == null ? 0 : waiting;
-    }
-
-    @Test
-    void twoSimultaneousSubmitsSendTheCaseOnce() throws Exception {
+    private UUID submittedCase() {
         UUID id =
                 repository
                         .save(
@@ -99,32 +93,78 @@ class CaseSubmissionConcurrencyTest {
                                         11.9668,
                                         UUID.randomUUID()))
                         .getId();
+        submission.submit(id);
+        return id;
+    }
+
+    private Case reload(UUID id) {
+        return repository.findById(id).orElseThrow();
+    }
+
+    @Test
+    void twoWorkersAtTheSameTimeSendTheCaseOnce() throws Exception {
+        UUID id = submittedCase();
+        sender.target = id;
         ExecutorService threads = Executors.newFixedThreadPool(2);
         try {
-            Future<CaseResponse> first = threads.submit(() -> service.submit(id));
+            Future<Integer> workerA = threads.submit(delivery::deliverDueCases);
             assertThat(sender.entered.await(PATIENCE.toSeconds(), TimeUnit.SECONDS))
-                    .as("request A reached the sender")
+                    .as("worker A is sending the case")
                     .isTrue();
 
-            Future<CaseResponse> second = threads.submit(() -> service.submit(id));
-            await("request B waits for A's row lock")
-                    .atMost(PATIENCE)
-                    .pollInterval(Duration.ofMillis(100))
-                    .until(() -> transactionsWaitingForALock() >= 1);
+            threads.submit(delivery::deliverDueCases).get(PATIENCE.toSeconds(), TimeUnit.SECONDS);
+            assertThat(sender.calls.get()).as("worker B did not send it").isEqualTo(1);
 
             sender.release.countDown();
+            workerA.get(PATIENCE.toSeconds(), TimeUnit.SECONDS);
 
-            assertThat(first.get(PATIENCE.toSeconds(), TimeUnit.SECONDS).status())
-                    .isEqualTo(CaseStatus.SENT);
-            ExecutionException refused =
-                    assertThrows(
-                            ExecutionException.class,
-                            () -> second.get(PATIENCE.toSeconds(), TimeUnit.SECONDS));
-            assertThat(refused.getCause()).isInstanceOf(IllegalStatusChangeException.class);
+            assertThat(reload(id).getStatus()).isEqualTo(CaseStatus.SENT);
+            assertThat(reload(id).getAttemptsStarted()).isEqualTo(1);
             assertThat(sender.calls.get()).isEqualTo(1);
         } finally {
             sender.release.countDown();
             threads.shutdownNow();
+        }
+    }
+
+    @Test
+    void aCaseLockedByAnotherTransactionIsSkippedWithoutWaiting() throws Exception {
+        UUID id = submittedCase();
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch unlock = new CountDownLatch(1);
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> holder =
+                    threads.submit(() ->
+                            transactions.executeWithoutResult(status -> {
+                                jdbc.queryForList(
+                                        "select id from cases where id = ?" + " for update", id);
+                                locked.countDown();
+                                awaitQuietly(unlock);
+                            }));
+            assertThat(locked.await(PATIENCE.toSeconds(), TimeUnit.SECONDS)).isTrue();
+
+            threads.submit(delivery::deliverDueCases).get(PATIENCE.toSeconds(), TimeUnit.SECONDS);
+
+            unlock.countDown();
+            holder.get(PATIENCE.toSeconds(), TimeUnit.SECONDS);
+            Case skipped = reload(id);
+            assertThat(skipped.getStatus()).isEqualTo(CaseStatus.SUBMITTED);
+            assertThat(skipped.getAttemptsStarted()).isZero();
+        } finally {
+            unlock.countDown();
+            threads.shutdownNow();
+        }
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            if (!latch.await(PATIENCE.toSeconds(), TimeUnit.SECONDS)) {
+                throw new IllegalStateException("test never released the lock");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
         }
     }
 }
