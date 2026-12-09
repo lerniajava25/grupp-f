@@ -1,8 +1,8 @@
 # KommunFix
 
 > **Status:** early development. The backend exposes `GET /api/health`, `POST /api/images/analyze`
-> ([docs/api-images.md](docs/api-images.md)) and the case API: create, read, approve and send
-> (to a simulated recipient), retry and history under `/api/cases`
+> ([docs/api-images.md](docs/api-images.md)) and the case API: create, read, approve and history
+> under `/api/cases`, with delivery to a simulated recipient in the background (automatic retries)
 > ([docs/api-cases.md](docs/api-cases.md)), and `POST /api/municipalities/lookup`
 > ([docs/api-municipalities.md](docs/api-municipalities.md)). The municipality registry has **no
 > boundary data yet**, so the lookup answers 404 everywhere until it is added: SCB's simplified

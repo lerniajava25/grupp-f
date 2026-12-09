@@ -1,31 +1,52 @@
 # Case API
 
 A case is one reported problem: title, description, category, position and the stored image. In
-this version a case can be **created**, **read by id**, **approved and sent** (submit), **sent
-again** after a failed delivery (retry), and its **history** can be read. There is no list,
-editing of drafts or delete yet, and no owner (that comes with login).
+this version a case can be **created**, **read by id** and **approved** (submit), and its
+**history** can be read. After submit the backend **delivers it in the background** and retries by
+itself; the user never has to act. There is no list, editing of drafts or delete endpoint yet, and
+no owner (that comes with login). A draft that is not submitted within 24 hours is deleted
+together with its image ([case-lifecycle.md](case-lifecycle.md)).
 
 Implementation: `se.kommunfix.cases` (`CaseController` → `CaseService`, `CaseSubmissionController`
-→ `CaseSubmissionService` → `CaseRepository`), stored in the PostgreSQL tables `cases` (Flyway
-migration `V1__create_cases.sql`) and `case_events` (`V2__create_case_events.sql`). Sending goes
-through the `CaseSender` interface in `se.kommunfix.notification`; today the only implementation
-is a [simulated recipient](#the-simulated-recipient).
+→ `CaseSubmissionService` → `CaseRepository`; the background job `CaseJobs` → `CaseDeliveryService`
+and `DraftCleanupService`), stored in the PostgreSQL tables `cases` (Flyway migrations
+`V1__create_cases.sql`, `V4__background_delivery.sql`) and `case_events`
+(`V2__create_case_events.sql`). Sending goes through the `CaseSender` interface in
+`se.kommunfix.notification`; today the only implementation is a
+[simulated recipient](#the-simulated-recipient).
 
 ## Status flow
 
 ```
 DRAFT ──submit──▶ SUBMITTED ──delivered──▶ SENT
-                      │
-                      └──not delivered──▶ DELIVERY_FAILED ──retry, delivered──▶ SENT
-                                               ▲      │
-                                               └──────┘ retry, not delivered
+                      │                     ▲
+                      │ not delivered       │ delivered
+                      ▼                     │
+                 DELIVERY_FAILED ───────────┘
+                   │      ▲
+                   │      └── not delivered, attempts left
+                   └── last attempt not delivered ──▶ NEEDS_ATTENTION
 ```
 
 The allowed changes are defined in one place, `CaseStatus.canChangeTo`; every change goes through
-it and adds a row to the history. `SUBMITTED` only exists for an instant: submit sends right away,
-so the response already has `SENT` or `DELIVERY_FAILED`. A case gets **at most 3 delivery
-attempts** in total (the submit plus two retries; `Case.MAX_DELIVERY_ATTEMPTS`), counted from the
-history: every `SENT` or `DELIVERY_FAILED` event is one attempt.
+it and adds a row to the history. Submit only stores the case as `SUBMITTED`. A background job
+(every 30 seconds) sends it; a case gets **5 delivery attempts** in total, the first right away and
+then one after each pause of 1 min, 5 min, 30 min and 2 h (`kommunfix.delivery.pauses`). Every
+failed attempt adds a `DELIVERY_FAILED` row to the history. When the last one fails the case
+becomes `NEEDS_ATTENTION` and stays there until a person acts (the staff list comes with login).
+
+### What each status means to the user
+
+For the frontend. Every status after submit means the report **was received**: the user never has
+to do anything, and there is nothing to press.
+
+| `status` | For the user | Suggested text |
+|----------|--------------|----------------|
+| `DRAFT` | Not sent yet; the user still has to approve it. | (the approve step) |
+| `SUBMITTED` | Received; on its way to the municipality. | Mottaget |
+| `DELIVERY_FAILED` | Received; delivery is delayed and retried automatically. | Mottaget. Leveransen till kommunen dröjer, och vi försöker igen automatiskt. |
+| `SENT` | Delivered to the municipality. | Skickat till kommunen |
+| `NEEDS_ATTENTION` | Received; staff handle the delivery by hand. | Mottaget. Vi hanterar leveransen manuellt. |
 
 ## `POST /api/cases`
 
@@ -67,23 +88,20 @@ Returns one case. `200 OK` with [the case object](#the-case-object).
 
 ## `POST /api/cases/{id}/submit`
 
-The user approves a `DRAFT` case. It becomes `SUBMITTED` and is sent right away. No request body.
+The user approves a `DRAFT` case. No request body. Nothing is sent in the request: the case becomes
+`SUBMITTED` and is delivered in the background (see [status flow](#status-flow)).
 
-`200 OK` with [the case object](#the-case-object), whose `status` is `SENT` if it was delivered or
-`DELIVERY_FAILED` if not. A failed delivery is **not** an HTTP error: the case was stored and can be
-retried. `409` if the case is not a `DRAFT` (e.g. already sent), `404` for an unknown id.
+`200 OK` with [the case object](#the-case-object), whose `status` is `SUBMITTED`. `409 Otillåten
+statusändring` if the case is not a `DRAFT` (already submitted, sent, …; `currentStatus` says what
+it is), `404` for an unknown id.
 
-## `POST /api/cases/{id}/retry`
+**Pressing submit again is always safe.** The answer is `200` the first time and `409` after that,
+never a second case or a second delivery (two submits at the same moment are handled one after the
+other). So if the submit request itself got no answer (network error, timeout), the page can offer
+"try again": a `409` with `currentStatus` other than `DRAFT` means the first press did arrive.
 
-Sends a `DELIVERY_FAILED` case again. No request body.
-
-`200 OK` with the case: `SENT`, or still `DELIVERY_FAILED` (the history gets another
-`DELIVERY_FAILED` row). `409 Otillåten statusändring` if the case is not `DELIVERY_FAILED`;
-`409 Inga fler leveransförsök` if it has already had 3 attempts (the case stays
-`DELIVERY_FAILED`); `404` for an unknown id.
-
-Two requests for the same case at the same time are handled one after the other (the case's row is
-locked while it is sent), so a case is never sent twice.
+There is no retry endpoint: `POST /api/cases/{id}/retry` was removed with the automatic retries and
+answers `404` (Spring's default error body).
 
 ## `GET /api/cases/{id}/events`
 
@@ -93,8 +111,8 @@ The case's history, oldest first: one row when it was created and one for every 
 [
   { "status": "DRAFT", "occurredAt": "2026-12-06T10:00:00.123456Z" },
   { "status": "SUBMITTED", "occurredAt": "2026-12-06T10:05:00.000001Z" },
-  { "status": "DELIVERY_FAILED", "occurredAt": "2026-12-06T10:05:00.000412Z" },
-  { "status": "SENT", "occurredAt": "2026-12-06T10:20:00.512000Z" }
+  { "status": "DELIVERY_FAILED", "occurredAt": "2026-12-06T10:05:12.000412Z" },
+  { "status": "SENT", "occurredAt": "2026-12-06T10:06:15.512000Z" }
 ]
 ```
 
@@ -124,7 +142,7 @@ for an id that is not a UUID.
 | `category` | string | Swedish category name (always the exact name from the list above). |
 | `latitude`, `longitude` | number | WGS84 decimal degrees. |
 | `imageKey` | string (UUID) | Key of the image in private storage. |
-| `status` | string | `DRAFT`, `SUBMITTED`, `SENT` or `DELIVERY_FAILED` (see [status flow](#status-flow)). |
+| `status` | string | `DRAFT`, `SUBMITTED`, `DELIVERY_FAILED`, `SENT` or `NEEDS_ATTENTION` (see [status flow](#status-flow)). |
 | `createdAt` | string | ISO-8601 instant in UTC, microsecond precision. |
 
 ## Errors
@@ -140,8 +158,7 @@ field values: descriptions and positions can be personal data.
 | 400 | `Ogiltig begäran` | The body is missing, is not JSON, or a value has the wrong JSON type (e.g. `"latitude": "abc"`). |
 | 400 | `Ogiltigt id` | Any `/api/cases/{id}...` path with an id that is not a UUID. |
 | 404 | `Ärendet finns inte` | Any `/api/cases/{id}...` path with an unknown id. |
-| 409 | `Otillåten statusändring` | Submit of a case that is not `DRAFT`, or retry of a case that is not `DELIVERY_FAILED`. `currentStatus` says what it is. |
-| 409 | `Inga fler leveransförsök` | Retry after the last allowed delivery attempt. `maxAttempts` is the limit; the case stays `DELIVERY_FAILED`. |
+| 409 | `Otillåten statusändring` | Submit of a case that is not `DRAFT`. `currentStatus` says what it is. |
 
 ### Invalid fields
 
@@ -202,17 +219,6 @@ other field is valid (the category name is checked after the field rules). A mis
 }
 ```
 
-```json
-{
-  "title": "Inga fler leveransförsök",
-  "status": 409,
-  "detail": "The case has already had 3 delivery attempts, the maximum.",
-  "instance": "/api/cases/870fd6b4-b2e4-4cc6-baaf-03ba1d8c290c/retry",
-  "currentStatus": "DELIVERY_FAILED",
-  "maxAttempts": 3
-}
-```
-
 `instance` is the request path, except for `Ogiltigt id`, where the path is not a valid id and is
 therefore not echoed (`/api/cases` instead). There is no `type` field, which in RFC 7807 means
 `about:blank`: the `title` and `status` say everything.
@@ -237,8 +243,11 @@ curl -sS -i -X POST http://localhost:8080/api/cases \
 # Read it back (use the id from the Location header)
 curl -sS http://localhost:8080/api/cases/<id>
 
-# Approve and send it (200, "status": "SENT")
+# Approve it (200, "status": "SUBMITTED"); within 30 seconds the background job sends it
 curl -sS -X POST http://localhost:8080/api/cases/<id>/submit
+
+# Read it again: "status": "SENT"
+curl -sS http://localhost:8080/api/cases/<id>
 
 # Its history
 curl -sS http://localhost:8080/api/cases/<id>/events
@@ -246,9 +255,9 @@ curl -sS http://localhost:8080/api/cases/<id>/events
 # Submitting again is 409 "Otillåten statusändring"
 curl -sS -X POST http://localhost:8080/api/cases/<id>/submit
 
-# Retry (only for a DELIVERY_FAILED case; start the backend with NOTIFICATION_SIMULATE_FAILURE=true
-# to get one)
-curl -sS -X POST http://localhost:8080/api/cases/<id>/retry
+# To see DELIVERY_FAILED and the automatic retries, start the backend with
+# NOTIFICATION_SIMULATE_FAILURE=true and read the case and its history now and then; after the
+# fifth failed attempt (about 2 h 36 min) it is NEEDS_ATTENTION.
 
 # 400 with the invalid fields
 curl -sS -X POST http://localhost:8080/api/cases \
@@ -261,6 +270,10 @@ Table `cases` (`backend/src/main/resources/db/migration/V1__create_cases.sql`): 
 `NOT NULL`; `category` and `status` hold the enum names (`STREET_LIGHTING`, `DRAFT`), not the
 Swedish names; the database also checks the latitude/longitude ranges and the status values.
 The position is two plain `double precision` columns for now; a PostGIS geometry comes later.
+V4 (`V4__background_delivery.sql`) added `attempts_started` (delivery attempts begun) and
+`next_attempt_at` (when the next attempt is due; empty when the case is not waiting for delivery,
+which the database checks) and the status `NEEDS_ATTENTION` in both tables. Cases that existed
+before V4 got their attempts counted from the history, and those still waiting became due.
 
 Table `case_events` (`V2__create_case_events.sql`): one row per history entry (`case_id`,
 `status`, `occurred_at`), only ever inserted. `case_id` references `cases` with `ON DELETE
@@ -279,20 +292,32 @@ Case 870fd6b4-… delivered to arenden@kommun.example (simulated, nothing was se
 | Property | Environment variable | Default |
 |----------|---------------------|---------|
 | `kommunfix.notification.simulated.recipient` | `NOTIFICATION_RECIPIENT` | `arenden@kommun.example` (must be a valid address, or the backend does not start) |
-| `kommunfix.notification.simulated.fail-deliveries` | `NOTIFICATION_SIMULATE_FAILURE` | `false`; `true` makes every delivery fail, to try `DELIVERY_FAILED` and retry by hand |
+| `kommunfix.notification.simulated.fail-deliveries` | `NOTIFICATION_SIMULATE_FAILURE` | `false`; `true` makes every delivery fail, to try `DELIVERY_FAILED`, the automatic retries and `NEEDS_ATTENTION` |
 
 A real sender will be a second `CaseSender` implementation, with the recipient taken from the
 municipality registry; the case API does not change for that.
 
+## Background jobs
+
+| Property | Environment variable | Default |
+|----------|---------------------|---------|
+| `kommunfix.jobs.enabled` | `KOMMUNFIX_JOBS_ENABLED` | `true`; `false` stops delivery and draft clean-up (a kill switch) |
+| `kommunfix.delivery.pauses` | | `1m,5m,30m,2h`: the pause before each retry; N pauses give N + 1 attempts |
+| `kommunfix.delivery.lease` | | `10m`: how long a case is held while one attempt runs; must be far above the sender's timeout |
+| `kommunfix.delivery.batch-size` | | `20` cases per run |
+| `kommunfix.delivery.poll-interval` | | `30s` |
+| `kommunfix.cleanup.draft-max-age` | | `24h`: a draft not submitted in this time is deleted with its image |
+| `kommunfix.cleanup.interval` | | `1h` |
+| `kommunfix.cleanup.batch-size` | | `100` drafts per run |
+
+How a case is sent once even with two backend instances, and why delivery is *at least once*:
+[case-lifecycle.md](case-lifecycle.md).
+
 ## Limitations
 
-- **Sending happens inside the database transaction.** The case's row stays locked while the
-  sender runs, and if the commit fails after a successful delivery (e.g. the database goes away
-  at that moment), the recipient has the case but the database still says it was never sent; a
-  retry could then send it twice. With the simulated sender this cannot happen in practice. Before
-  a real email sender, the plan is an **outbox**: submit only stores the case as `SUBMITTED` plus a
-  "to send" row in the same transaction, and a separate worker sends and records `SENT` or
-  `DELIVERY_FAILED`. That also keeps slow email servers out of the HTTP request.
-- Retries are manual (`POST .../retry`); nothing retries automatically.
-- There is no owner check yet: anyone who knows a case id can submit, retry or read its history.
-  That comes with login.
+- Delivery is at least once: if the backend stops after a delivery but before it is recorded, the
+  case is sent again when its 10-minute lease ends ([case-lifecycle.md](case-lifecycle.md)).
+- A `NEEDS_ATTENTION` case cannot be sent again through the API yet; the staff list comes with
+  login.
+- There is no owner check yet: anyone who knows a case id can submit it or read it and its
+  history. That comes with login.
