@@ -29,8 +29,9 @@ import se.kommunfix.notification.CaseSender;
  *   <li><b>Send</b> each claimed case, outside any transaction.
  *   <li><b>Record</b> (one transaction per case): SENT; or DELIVERY_FAILED with the next attempt
  *       booked after the policy's pause; or, after the last attempt, NEEDS_ATTENTION and one ERROR
- *       log line. A result is dropped if the case was taken over meanwhile (its lease ran out and
- *       another worker started a newer attempt).
+ *       log line. A case without a municipality has no recipient: it goes to NEEDS_ATTENTION at
+ *       once, unsent. A result is dropped if the case was taken over meanwhile (its lease ran out
+ *       and another worker started a newer attempt).
  * </ol>
  *
  * <p>Delivery is at least once: if the backend stops after sending but before recording, the case
@@ -40,6 +41,7 @@ import se.kommunfix.notification.CaseSender;
 public class CaseDeliveryService {
 
     private static final Logger log = LoggerFactory.getLogger(CaseDeliveryService.class);
+    private static final String GAVE_UP = "automatic delivery gave up";
 
     private final CaseRepository repository;
     private final CaseSender sender;
@@ -86,10 +88,16 @@ public class CaseDeliveryService {
         Instant now = clock.instant();
         List<Claim> claims = new ArrayList<>();
         for (Case due : repository.findDueForDelivery(now, Limit.of(properties.batchSize()))) {
+            if (due.getMunicipality() == null) {
+                // No recipient (a case from before migration V6 outside every municipality).
+                // Retrying cannot help: a person has to look at it.
+                giveUp(due, "it has no municipality to send it to");
+                continue;
+            }
             if (due.getAttemptsStarted() >= policy.maxAttempts()) {
                 // Every attempt started but none reported back: sending this case keeps crashing
                 // the backend. A person has to look at it.
-                giveUp(due);
+                giveUp(due, GAVE_UP);
                 continue;
             }
             due.startAttempt(now.plus(properties.lease()));
@@ -149,13 +157,13 @@ public class CaseDeliveryService {
             reported.recordFailedAttempt(next.get());
         } else {
             reported.recordFailedDelivery();
-            giveUp(reported);
+            giveUp(reported, GAVE_UP);
         }
     }
 
-    /** The one ERROR line monitoring can alert on: the case id only. */
-    private static void giveUp(Case reported) {
+    /** The one ERROR line monitoring can alert on: the case id and a fixed reason, no content. */
+    private static void giveUp(Case reported, String reason) {
         reported.changeStatusTo(CaseStatus.NEEDS_ATTENTION);
-        log.error("Case {} needs attention: automatic delivery gave up", reported.getId());
+        log.error("Case {} needs attention: {}", reported.getId(), reason);
     }
 }

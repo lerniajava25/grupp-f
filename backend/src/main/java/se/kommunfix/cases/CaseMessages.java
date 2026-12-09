@@ -2,7 +2,7 @@ package se.kommunfix.cases;
 
 import se.kommunfix.notification.CaseMessage;
 
-/** Builds what the recipient gets about a case. */
+/** Builds what the recipient gets about a case. Only for a case with a municipality. */
 final class CaseMessages {
 
     private CaseMessages() {}
@@ -10,6 +10,7 @@ final class CaseMessages {
     static CaseMessage of(Case reported) {
         return new CaseMessage(
                 reported.getId(),
+                reported.getMunicipality().getContactEmail(),
                 reported.getTitle(),
                 reported.getCategory().displayName(),
                 reported.getDescription(),

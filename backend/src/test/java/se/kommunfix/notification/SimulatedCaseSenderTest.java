@@ -11,7 +11,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
-/** The simulated recipient: delivers by logging the case id only, or fails when configured. */
+/**
+ * The simulated recipient: delivers by logging the case id only (not even the municipality's
+ * address), or fails when configured.
+ */
 @ExtendWith(OutputCaptureExtension.class)
 class SimulatedCaseSenderTest {
 
@@ -20,6 +23,7 @@ class SimulatedCaseSenderTest {
     private static CaseMessage message() {
         return new CaseMessage(
                 CASE_ID,
+                "kommun-1480@kommunfix.example",
                 "Anna Anderssons gatlykta",
                 "Gatubelysning",
                 "Lyktan utanför Storgatan 1 lyser inte.",
@@ -30,17 +34,16 @@ class SimulatedCaseSenderTest {
     }
 
     private static SimulatedCaseSender sender(boolean failDeliveries) {
-        return new SimulatedCaseSender(
-                new SimulatedSenderProperties("arenden@kommun.example", failDeliveries));
+        return new SimulatedCaseSender(new SimulatedSenderProperties(failDeliveries));
     }
 
     @Test
-    void deliversAndLogsOnlyTheCaseIdAndTheRecipient(CapturedOutput output) {
+    void deliversAndLogsOnlyTheCaseId(CapturedOutput output) {
         assertThatCode(() -> sender(false).send(message())).doesNotThrowAnyException();
 
         assertThat(output)
                 .contains(CASE_ID.toString())
-                .contains("arenden@kommun.example")
+                .doesNotContain("kommun-1480")
                 .doesNotContain("Anna")
                 .doesNotContain("Storgatan")
                 .doesNotContain("57.7066")
@@ -61,6 +64,7 @@ class SimulatedCaseSenderTest {
                 .contains(CASE_ID.toString())
                 .doesNotContain("Anna")
                 .doesNotContain("Storgatan")
-                .doesNotContain("57.7066");
+                .doesNotContain("57.7066")
+                .doesNotContain("kommun-1480");
     }
 }

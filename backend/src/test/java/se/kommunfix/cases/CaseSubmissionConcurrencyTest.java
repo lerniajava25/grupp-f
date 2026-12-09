@@ -19,6 +19,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import se.kommunfix.ai.Category;
+import se.kommunfix.municipality.MunicipalityService;
 import se.kommunfix.notification.CaseMessage;
 import se.kommunfix.notification.CaseSender;
 
@@ -80,6 +81,7 @@ class CaseSubmissionConcurrencyTest {
     @Autowired private BlockingSender sender;
     @Autowired private TransactionTemplate transactions;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private MunicipalityService municipalities;
 
     private UUID submittedCase() {
         UUID id =
@@ -91,7 +93,8 @@ class CaseSubmissionConcurrencyTest {
                                         Category.STREET_LIGHTING,
                                         57.7066,
                                         11.9668,
-                                        UUID.randomUUID()))
+                                        UUID.randomUUID(),
+                                        municipalities.findAt(57.7066, 11.9668).orElseThrow()))
                         .getId();
         submission.submit(id);
         return id;

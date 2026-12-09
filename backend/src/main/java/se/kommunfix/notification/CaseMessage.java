@@ -8,11 +8,14 @@ import java.util.UUID;
  * case classes. The content can be personal data: {@link #toString()} shows the id only, so the
  * message can never end up in a log by accident.
  *
+ * @param recipient the municipality's contact address from the registry (a placeholder under
+ *     kommunfix.example for now)
  * @param category Swedish category name, e.g. "Gatubelysning"
  * @param imageKey key of the case's image in private storage
  */
 public record CaseMessage(
         UUID caseId,
+        String recipient,
         String title,
         String category,
         String description,

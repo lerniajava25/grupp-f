@@ -21,6 +21,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionOperations;
 import se.kommunfix.ai.Category;
+import se.kommunfix.municipality.Municipality;
 import se.kommunfix.notification.CaseMessage;
 import se.kommunfix.notification.CaseSender;
 import se.kommunfix.notification.DeliveryFailedException;
@@ -63,6 +64,13 @@ class CaseDeliveryServiceTest {
 
     private Case stored;
 
+    private static Municipality municipality(String code) {
+        Municipality municipality = mock(Municipality.class);
+        when(municipality.getCode()).thenReturn(code);
+        when(municipality.getContactEmail()).thenReturn("kommun-" + code + "@kommunfix.example");
+        return municipality;
+    }
+
     private CaseDeliveryService serviceWith(CaseSender caseSender, List<Duration> pauses) {
         return new CaseDeliveryService(
                 repository,
@@ -86,7 +94,8 @@ class CaseDeliveryServiceTest {
                         Category.STREET_LIGHTING,
                         57.7066,
                         11.9668,
-                        UUID.fromString("00000000-0000-4000-8000-000000000001"));
+                        UUID.fromString("00000000-0000-4000-8000-000000000001"),
+                        municipality("1480"));
         ReflectionTestUtils.setField(stored, "id", UUID.randomUUID());
         stored.changeStatusTo(CaseStatus.SUBMITTED);
         when(repository.findDueForDelivery(any(), any()))
@@ -119,6 +128,7 @@ class CaseDeliveryServiceTest {
 
         CaseMessage message = sender.sent.get(0);
         assertThat(message.caseId()).isEqualTo(stored.getId());
+        assertThat(message.recipient()).isEqualTo("kommun-1480@kommunfix.example");
         assertThat(message.title()).isEqualTo("Anna Anderssons gatlykta");
         assertThat(message.category()).isEqualTo("Gatubelysning");
         assertThat(message.description()).isEqualTo("Lyktan utanför Storgatan 1 lyser inte.");
@@ -254,6 +264,36 @@ class CaseDeliveryServiceTest {
                         CaseStatus.DRAFT, CaseStatus.SUBMITTED, CaseStatus.NEEDS_ATTENTION);
     }
 
+    @Test
+    void aCaseWithoutAMunicipalityNeedsAttentionUnsentWithOneErrorLine(CapturedOutput output) {
+        Case nowhere =
+                new Case(
+                        "Anna Anderssons brygga",
+                        "Bryggan vid Storgatan 1 är trasig.",
+                        Category.OTHER,
+                        57.1000,
+                        11.5800,
+                        UUID.randomUUID());
+        ReflectionTestUtils.setField(nowhere, "id", UUID.randomUUID());
+        nowhere.changeStatusTo(CaseStatus.SUBMITTED);
+        when(repository.findDueForDelivery(any(), any())).thenReturn(List.of(nowhere));
+
+        assertThat(service().deliverDueCases()).isZero();
+
+        assertThat(sender.sent).isEmpty();
+        assertThat(nowhere.getStatus()).isEqualTo(CaseStatus.NEEDS_ATTENTION);
+        assertThat(nowhere.getNextAttemptAt()).isNull();
+        assertThat(nowhere.getAttemptsStarted()).isZero();
+        List<String> errorLines =
+                output.getAll().lines().filter(line -> line.contains(" ERROR ")).toList();
+        assertThat(errorLines).hasSize(1);
+        assertThat(errorLines.get(0))
+                .contains(String.valueOf(nowhere.getId()))
+                .contains("no municipality")
+                .doesNotContain("Anna")
+                .doesNotContain("57.1");
+    }
+
     // ---------------------------------------------------------------- robustness
 
     @Test
@@ -277,7 +317,8 @@ class CaseDeliveryServiceTest {
                         Category.GRAFFITI,
                         59.3293,
                         18.0686,
-                        UUID.randomUUID());
+                        UUID.randomUUID(),
+                        municipality("0180"));
         ReflectionTestUtils.setField(other, "id", UUID.randomUUID());
         other.changeStatusTo(CaseStatus.SUBMITTED);
         when(repository.findDueForDelivery(any(), any())).thenReturn(List.of(stored, other));
