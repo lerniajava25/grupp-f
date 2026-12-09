@@ -10,10 +10,12 @@ together with its image ([case-lifecycle.md](case-lifecycle.md)).
 Implementation: `se.kommunfix.cases` (`CaseController` → `CaseService`, `CaseSubmissionController`
 → `CaseSubmissionService` → `CaseRepository`; the background job `CaseJobs` → `CaseDeliveryService`
 and `DraftCleanupService`), stored in the PostgreSQL tables `cases` (Flyway migrations
-`V1__create_cases.sql`, `V4__background_delivery.sql`) and `case_events`
-(`V2__create_case_events.sql`). Sending goes through the `CaseSender` interface in
-`se.kommunfix.notification`; today the only implementation is a
-[simulated recipient](#the-simulated-recipient).
+`V1__create_cases.sql`, `V4__background_delivery.sql`, `V6__case_municipality.sql`) and
+`case_events` (`V2__create_case_events.sql`). Every new case belongs to the **municipality at its
+position**, found in the municipality registry (`se.kommunfix.municipality`,
+[api-municipalities.md](api-municipalities.md)), and is sent to that municipality's contact
+address. Sending goes through the `CaseSender` interface in `se.kommunfix.notification`; today the
+only implementation is a [simulated recipient](#the-simulated-recipient).
 
 ## Status flow
 
@@ -72,11 +74,18 @@ Creates a new case. A new case always has status `DRAFT`.
 | `title` | string | Required, not blank, at most 100 characters. |
 | `category` | string | Required. One of the Swedish category names: `Gator och vägar`, `Gatubelysning`, `Parker och grönområden`, `Träd och vegetation`, `Klotter och skadegörelse`, `Nedskräpning och avfall`, `Skyltar och trafiksignaler`, `Vatten och avlopp`, `Snö och halka`, `Övrigt` (the same names as `suggestion.category` in [api-images.md](api-images.md)). Case and surrounding spaces are ignored; the enum name (`STREET_LIGHTING`) is also accepted. |
 | `description` | string | Required, not blank, at most 1000 characters. |
-| `latitude` | number | Required, WGS84 decimal degrees, -90 to 90 (south negative). A missing or `null` value is an error, never 0. |
+| `latitude` | number | Required, WGS84 decimal degrees, -90 to 90 (south negative). A missing or `null` value is an error, never 0. The position must be in a Swedish municipality (see below). |
 | `longitude` | number | Required, WGS84 decimal degrees, -180 to 180 (west negative). A missing or `null` value is an error, never 0. |
 | `imageKey` | string | Required, a UUID (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`): the `objectKey` from `POST /api/images/analyze`. Only the format is checked; whether the image exists is not checked yet. |
 
-`id`, `status` and `createdAt` are set by the backend. If the client sends them, they are ignored.
+`id`, `status`, `createdAt` and `municipality` are set by the backend. If the client sends them,
+they are ignored.
+
+**The municipality** is the one whose border covers the position, as in
+`POST /api/municipalities/lookup`. A position in the **territorial sea** belongs to the coastal
+municipality (a report from a pier, jetty, beach or buoy gets a recipient). A position in no
+municipality (abroad, or the open sea outside the territorial sea) is refused with
+[400 naming `latitude` and `longitude`](#position-in-no-municipality) and nothing is stored.
 
 ### Response `201 Created`
 
@@ -131,7 +140,8 @@ for an id that is not a UUID.
   "longitude": 11.9668,
   "imageKey": "00000000-0000-4000-8000-000000000001",
   "status": "DRAFT",
-  "createdAt": "2026-12-05T22:25:20.191077Z"
+  "createdAt": "2026-12-05T22:25:20.191077Z",
+  "municipality": { "code": "1480", "name": "Göteborg" }
 }
 ```
 
@@ -144,6 +154,7 @@ for an id that is not a UUID.
 | `imageKey` | string (UUID) | Key of the image in private storage. |
 | `status` | string | `DRAFT`, `SUBMITTED`, `DELIVERY_FAILED`, `SENT` or `NEEDS_ATTENTION` (see [status flow](#status-flow)). |
 | `createdAt` | string | ISO-8601 instant in UTC, microsecond precision. |
+| `municipality` | object | The municipality the case is sent to: `code` (four-digit kommunkod) and `name`, so the page can say e.g. "Skickas till Göteborgs kommun". Never its contact address. `null` only for a case created before migration V6 at a position in no municipality. |
 
 ## Errors
 
@@ -154,7 +165,7 @@ field values: descriptions and positions can be personal data.
 
 | Status | `title` | When |
 |--------|---------|------|
-| 400 | `Ogiltigt ärende` | One or more fields are missing or invalid. `fields` names them. |
+| 400 | `Ogiltigt ärende` | One or more fields are missing or invalid, or the position is in no Swedish municipality. `fields` names them. |
 | 400 | `Ogiltig begäran` | The body is missing, is not JSON, or a value has the wrong JSON type (e.g. `"latitude": "abc"`). |
 | 400 | `Ogiltigt id` | Any `/api/cases/{id}...` path with an id that is not a UUID. |
 | 404 | `Ärendet finns inte` | Any `/api/cases/{id}...` path with an unknown id. |
@@ -179,6 +190,24 @@ The possible names are `title`, `category`, `description`, `latitude`, `longitud
 An **unknown category** gives the same problem with `"fields": ["category"]`, but only once every
 other field is valid (the category name is checked after the field rules). A missing or blank
 `category` is reported together with the other fields.
+
+### Position in no municipality
+
+A valid position that no Swedish municipality covers (abroad, or the open sea outside the
+territorial sea) gives the same problem with `"fields": ["latitude", "longitude"]`, checked once
+every field rule passes. If the category is unknown too, all three are named:
+`["category", "latitude", "longitude"]`.
+
+**Suggested text for the frontend** (Swedish, can be shown as is):
+
+| `fields` | Suggested text |
+|----------|----------------|
+| `["latitude", "longitude"]` from a valid position | Platsen ligger inte i någon svensk kommun. Välj en plats i Sverige eller i svenska kustvatten. |
+
+The frontend cannot tell this apart from an out-of-range coordinate by `fields` alone, but its own
+map or GPS never produces an out-of-range coordinate, so for a position it sent this text fits.
+To check before the user fills in the form, ask `POST /api/municipalities/lookup` (404 means the
+same thing).
 
 ### Other problems
 
@@ -280,22 +309,31 @@ Table `case_events` (`V2__create_case_events.sql`): one row per history entry (`
 CASCADE`, so deleting a case also deletes its history. The database checks the status values.
 V2 gave every case that existed before it a `DRAFT` row at its `created_at`.
 
+V6 (`V6__case_municipality.sql`) added `municipality_code`: the case's municipality, a foreign
+key to `municipalities` with an index. It may be empty only for a case created before V6:
+those got the municipality at their position, and one at a position in no municipality kept none.
+Such a case cannot be delivered: the background job moves it to `NEEDS_ATTENTION`
+([case-lifecycle.md](case-lifecycle.md)).
+
 ## The simulated recipient
 
-There is no real email yet. `SimulatedCaseSender` (`se.kommunfix.notification`) "delivers" a case
-by writing one log line with the case id and a placeholder address, never the case content:
+There is no real email yet. Each case is addressed to its municipality's contact address from the
+registry; today every one is a placeholder (`kommun-1480@kommunfix.example`), and the database
+refuses real addresses ([api-municipalities.md](api-municipalities.md#storage)).
+`SimulatedCaseSender` (`se.kommunfix.notification`) "delivers" a case by writing one log line with
+the case id only, never the case content or the address:
 
 ```
-Case 870fd6b4-… delivered to arenden@kommun.example (simulated, nothing was sent)
+Case 870fd6b4-… delivered (simulated, nothing was sent)
 ```
 
 | Property | Environment variable | Default |
 |----------|---------------------|---------|
-| `kommunfix.notification.simulated.recipient` | `NOTIFICATION_RECIPIENT` | `arenden@kommun.example` (must be a valid address, or the backend does not start) |
 | `kommunfix.notification.simulated.fail-deliveries` | `NOTIFICATION_SIMULATE_FAILURE` | `false`; `true` makes every delivery fail, to try `DELIVERY_FAILED`, the automatic retries and `NEEDS_ATTENTION` |
 
-A real sender will be a second `CaseSender` implementation, with the recipient taken from the
-municipality registry; the case API does not change for that.
+A real sender will be a second `CaseSender` implementation; the recipient already comes from the
+municipality registry, so the case API does not change for that. The earlier setting
+`NOTIFICATION_RECIPIENT` no longer exists.
 
 ## Background jobs
 
