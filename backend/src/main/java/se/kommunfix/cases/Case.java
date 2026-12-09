@@ -62,6 +62,12 @@ public class Case {
     @Column(nullable = false)
     private Instant createdAt;
 
+    @Column(nullable = false)
+    private int attemptsStarted;
+
+    /** Null when the case is not waiting for delivery (database check, migration V4). */
+    private Instant nextAttemptAt;
+
     /** The history, oldest first. Saved together with the case (cascade). */
     @OneToMany(mappedBy = "reportedCase", cascade = CascadeType.ALL)
     @OrderBy("occurredAt ASC, id ASC")
@@ -132,7 +138,8 @@ public class Case {
 
     /**
      * The only way to change the status. The rule is {@link CaseStatus#canChangeTo}; every change
-     * also adds an event to the history.
+     * also adds an event to the history. A case that becomes SUBMITTED is due for delivery at once;
+     * one that is no longer waiting for delivery (SENT, NEEDS_ATTENTION) has no due time.
      *
      * @throws IllegalStatusChangeException if the rule does not allow the change
      */
@@ -140,8 +147,14 @@ public class Case {
         if (!status.canChangeTo(next)) {
             throw new IllegalStatusChangeException(status, next);
         }
+        Instant at = now();
         status = next;
-        events.add(new CaseEvent(this, next, now()));
+        events.add(new CaseEvent(this, next, at));
+        if (next == CaseStatus.SUBMITTED) {
+            nextAttemptAt = at;
+        } else if (!isWaiting(next)) {
+            nextAttemptAt = null;
+        }
     }
 
     /**
@@ -185,6 +198,49 @@ public class Case {
         if (deliveryAttempts() >= MAX_DELIVERY_ATTEMPTS) {
             throw new DeliveryAttemptsExhaustedException();
         }
+    }
+
+    /** Delivery attempts begun so far (column {@code attempts_started}, migration V4). */
+    public int getAttemptsStarted() {
+        return attemptsStarted;
+    }
+
+    /** When the next delivery attempt is due; null when the case is not waiting for delivery. */
+    public Instant getNextAttemptAt() {
+        return nextAttemptAt;
+    }
+
+    /** SUBMITTED or DELIVERY_FAILED: the background job still has to deliver it. */
+    public boolean isWaitingForDelivery() {
+        return isWaiting(status);
+    }
+
+    /**
+     * The background job begins a delivery attempt: it is counted now, before sending, and the case
+     * is not due again until {@code leaseUntil}. If the attempt never reports back (the backend
+     * stopped while sending), the case becomes due again when the lease ends.
+     *
+     * @throws IllegalStateException if the case is not waiting for delivery
+     */
+    public void startAttempt(Instant leaseUntil) {
+        if (!isWaitingForDelivery()) {
+            throw new IllegalStateException("A " + status + " case is not waiting for delivery.");
+        }
+        attemptsStarted++;
+        nextAttemptAt = leaseUntil;
+    }
+
+    /**
+     * The attempt failed and another one is booked: the failure goes into the history ({@link
+     * #recordFailedDelivery}) and the case is due again at {@code nextAttempt}.
+     */
+    public void recordFailedAttempt(Instant nextAttempt) {
+        recordFailedDelivery();
+        nextAttemptAt = nextAttempt;
+    }
+
+    private static boolean isWaiting(CaseStatus status) {
+        return status == CaseStatus.SUBMITTED || status == CaseStatus.DELIVERY_FAILED;
     }
 
     /** PostgreSQL stores microseconds; without truncating, a time read back would differ. */
