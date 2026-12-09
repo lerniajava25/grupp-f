@@ -19,6 +19,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import se.kommunfix.ai.Category;
+import se.kommunfix.municipality.MunicipalityResponse;
 
 /**
  * POST /api/cases/{id}/submit over MockMvc: status codes and problem bodies. {@link
@@ -43,7 +44,8 @@ class CaseSubmissionControllerTest {
                 11.9668,
                 UUID.fromString("00000000-0000-4000-8000-000000000001"),
                 status,
-                Instant.parse("2026-12-06T10:00:00Z"));
+                Instant.parse("2026-12-06T10:00:00Z"),
+                new MunicipalityResponse("1480", "Göteborg"));
     }
 
     private ResultActions postTo(String path) throws Exception {

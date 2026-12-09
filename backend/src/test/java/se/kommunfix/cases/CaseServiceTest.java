@@ -9,19 +9,36 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import se.kommunfix.ai.Category;
+import se.kommunfix.municipality.Municipality;
+import se.kommunfix.municipality.MunicipalityResponse;
+import se.kommunfix.municipality.MunicipalityService;
 
-/** {@link CaseService} without Spring or a database: the repository is a Mockito mock. */
+/**
+ * {@link CaseService} without Spring or a database: the repository and the municipality lookup are
+ * Mockito mocks.
+ */
 class CaseServiceTest {
 
     private static final String IMAGE_KEY = "00000000-0000-4000-8000-000000000001";
 
     private final CaseRepository repository = mock(CaseRepository.class);
-    private final CaseService service = new CaseService(repository);
+    private final MunicipalityService municipalities = mock(MunicipalityService.class);
+    private final CaseService service = new CaseService(repository, municipalities);
+
+    /** Göteborg is at the requests' position (57.7066, 11.9668). */
+    private Municipality goteborgAtThePosition() {
+        Municipality goteborg = mock(Municipality.class);
+        when(goteborg.getCode()).thenReturn("1480");
+        when(goteborg.getName()).thenReturn("Göteborg");
+        when(municipalities.findAt(57.7066, 11.9668)).thenReturn(Optional.of(goteborg));
+        return goteborg;
+    }
 
     private static CreateCaseRequest request(String category) {
         return new CreateCaseRequest(
@@ -35,6 +52,7 @@ class CaseServiceTest {
 
     @Test
     void createSavesANewDraftCaseAndReturnsIt() {
+        Municipality goteborg = goteborgAtThePosition();
         when(repository.save(any(Case.class))).thenAnswer(call -> call.getArgument(0));
         Instant before = Instant.now();
 
@@ -44,6 +62,7 @@ class CaseServiceTest {
         verify(repository).save(saved.capture());
         assertThat(saved.getValue().getCategory()).isEqualTo(Category.STREET_LIGHTING);
         assertThat(saved.getValue().getImageKey()).isEqualTo(UUID.fromString(IMAGE_KEY));
+        assertThat(saved.getValue().getMunicipality()).isSameAs(goteborg);
 
         assertThat(response.title()).isEqualTo("Trasig gatlykta");
         assertThat(response.category()).isEqualTo(Category.STREET_LIGHTING);
@@ -53,14 +72,39 @@ class CaseServiceTest {
         assertThat(response.imageKey()).isEqualTo(UUID.fromString(IMAGE_KEY));
         assertThat(response.status()).isEqualTo(CaseStatus.DRAFT);
         assertThat(response.createdAt()).isBetween(before.minusMillis(1), Instant.now());
+        assertThat(response.municipality()).isEqualTo(new MunicipalityResponse("1480", "Göteborg"));
     }
 
     @Test
     void unknownCategoryIsRejectedAndNothingIsSaved() {
+        goteborgAtThePosition();
+
         assertThatThrownBy(() -> service.create(request("Rymdskrot")))
                 .isInstanceOf(UnknownCategoryException.class);
 
         verify(repository, never()).save(any(Case.class));
+    }
+
+    @Test
+    void aPositionInNoMunicipalityIsRejectedAndNothingIsSaved() {
+        when(municipalities.findAt(57.7066, 11.9668)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.create(request("Gatubelysning")))
+                .isInstanceOf(PositionOutsideMunicipalityException.class)
+                .extracting(e -> ((PositionOutsideMunicipalityException) e).fields())
+                .isEqualTo(List.of("latitude", "longitude"));
+
+        verify(repository, never()).save(any(Case.class));
+    }
+
+    @Test
+    void anUnknownCategoryInNoMunicipalityNamesAllThreeFields() {
+        when(municipalities.findAt(57.7066, 11.9668)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.create(request("Rymdskrot")))
+                .isInstanceOf(PositionOutsideMunicipalityException.class)
+                .extracting(e -> ((PositionOutsideMunicipalityException) e).fields())
+                .isEqualTo(List.of("category", "latitude", "longitude"));
     }
 
     @Test

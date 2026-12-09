@@ -42,6 +42,13 @@ class CaseProblemHandler {
         return invalidFields(List.of("category"), request);
     }
 
+    /** No municipality covers the position (perhaps the category is unknown too). */
+    @ExceptionHandler(PositionOutsideMunicipalityException.class)
+    ResponseEntity<ProblemDetail> positionOutsideMunicipality(
+            PositionOutsideMunicipalityException e, HttpServletRequest request) {
+        return invalidFields(e.fields(), request);
+    }
+
     /** The body is missing, is not JSON, or has a value of the wrong JSON type. */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<ProblemDetail> unreadable(HttpServletRequest request) {

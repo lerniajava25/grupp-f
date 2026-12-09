@@ -56,4 +56,19 @@ class MunicipalityServiceTest {
                 .isInstanceOf(MunicipalityNotFoundException.class);
         verify(repository).findCovering(latitude, longitude);
     }
+
+    @Test
+    void findAtGivesTheWholeMunicipalityAtThePoint() {
+        Municipality goteborg =
+                new Municipality("1480", "Göteborg", "kommun-1480@kommunfix.example");
+        when(repository.findCovering(57.6953, 11.9922)).thenReturn(Optional.of(goteborg));
+
+        assertThat(service.findAt(57.6953, 11.9922)).containsSame(goteborg);
+    }
+
+    @Test
+    void findAtOutsideSwedensAreaIsEmptyWithoutAQuery() {
+        assertThat(service.findAt(0, 105)).isEmpty();
+        verifyNoInteractions(repository);
+    }
 }

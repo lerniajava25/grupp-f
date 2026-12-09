@@ -31,6 +31,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import se.kommunfix.ai.Category;
+import se.kommunfix.municipality.MunicipalityResponse;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -63,7 +64,8 @@ class CaseControllerTest {
                 11.9668,
                 UUID.fromString(IMAGE_KEY),
                 CaseStatus.DRAFT,
-                Instant.parse("2026-12-05T10:15:30.123456Z"));
+                Instant.parse("2026-12-05T10:15:30.123456Z"),
+                new MunicipalityResponse("1480", "Göteborg"));
     }
 
     /** A valid request body; each test may change it. */
@@ -120,7 +122,10 @@ class CaseControllerTest {
                 .andExpect(jsonPath("$.longitude").value(11.9668))
                 .andExpect(jsonPath("$.imageKey").value(IMAGE_KEY))
                 .andExpect(jsonPath("$.status").value("DRAFT"))
-                .andExpect(jsonPath("$.createdAt").value("2026-12-05T10:15:30.123456Z"));
+                .andExpect(jsonPath("$.createdAt").value("2026-12-05T10:15:30.123456Z"))
+                .andExpect(jsonPath("$.municipality.code").value("1480"))
+                .andExpect(jsonPath("$.municipality.name").value("Göteborg"))
+                .andExpect(jsonPath("$.municipality.contactEmail").doesNotExist());
     }
 
     @Test
@@ -239,6 +244,18 @@ class CaseControllerTest {
         problem(result, 400, "Ogiltigt ärende", URL);
         result.andExpect(jsonPath("$.fields.length()").value(1))
                 .andExpect(jsonPath("$.fields[0]").value("category"));
+    }
+
+    @Test
+    void aPositionInNoMunicipalityIs400AndNamesLatitudeAndLongitude() throws Exception {
+        when(service.create(any())).thenThrow(new PositionOutsideMunicipalityException(false));
+
+        ResultActions result = postBody(validBody());
+
+        problem(result, 400, "Ogiltigt ärende", URL);
+        result.andExpect(jsonPath("$.fields.length()").value(2))
+                .andExpect(jsonPath("$.fields[0]").value("latitude"))
+                .andExpect(jsonPath("$.fields[1]").value("longitude"));
     }
 
     @Test

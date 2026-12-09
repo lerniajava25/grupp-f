@@ -10,12 +10,14 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import se.kommunfix.ai.Category;
+import se.kommunfix.municipality.MunicipalityService;
 
 /** {@link CaseService#events}: a case's history, oldest first. Repository mocked. */
 class CaseServiceEventsTest {
 
     private final CaseRepository repository = mock(CaseRepository.class);
-    private final CaseService service = new CaseService(repository);
+    private final CaseService service =
+            new CaseService(repository, mock(MunicipalityService.class));
 
     @Test
     void returnsTheHistoryOldestFirst() {

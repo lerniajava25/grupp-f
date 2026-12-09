@@ -1,5 +1,6 @@
 package se.kommunfix.municipality;
 
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,13 +33,22 @@ public class MunicipalityService {
      */
     @Transactional(readOnly = true)
     public MunicipalityResponse lookup(double latitude, double longitude) {
-        if (!inSwedensArea(latitude, longitude)) {
-            throw new MunicipalityNotFoundException();
-        }
-        return repository
-                .findCovering(latitude, longitude)
+        return findAt(latitude, longitude)
                 .map(MunicipalityResponse::from)
                 .orElseThrow(MunicipalityNotFoundException::new);
+    }
+
+    /**
+     * The municipality at a WGS84 position (decimal degrees, already range-checked), with its
+     * contact address: for other packages that need the whole municipality (se.kommunfix.cases).
+     * Empty if no municipality covers the position.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Municipality> findAt(double latitude, double longitude) {
+        if (!inSwedensArea(latitude, longitude)) {
+            return Optional.empty();
+        }
+        return repository.findCovering(latitude, longitude);
     }
 
     private static boolean inSwedensArea(double latitude, double longitude) {
