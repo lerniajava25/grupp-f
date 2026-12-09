@@ -16,14 +16,27 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Create → submit → history over real HTTP, through the whole application, the real PostGIS test
- * database and the real simulated recipient (which delivers successfully by default).
+ * Create → submit → background delivery → history over real HTTP, through the whole application,
+ * the real PostGIS test database and the real simulated recipient (which delivers successfully by
+ * default). The scheduled job is off in tests; the test runs the delivery itself.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
 class CaseSubmissionIntegrationTest {
 
     @Autowired private RestTestClient http;
+    @Autowired private CaseDeliveryService delivery;
+
+    /** Runs the delivery until nothing is due (the shared test database may hold other cases). */
+    private void deliverEverythingDue() {
+        for (int run = 0; run < 1000 && delivery.deliverDueCases() > 0; run++) {
+            // keep going
+        }
+    }
+
+    private String statusOf(String caseUrl) {
+        return get(caseUrl).getResponseBody().get("status").asString();
+    }
 
     private EntityExchangeResult<JsonNode> post(String path, String json) {
         return http.post()
@@ -72,24 +85,41 @@ class CaseSubmissionIntegrationTest {
     }
 
     @Test
-    void submittingSendsTheCaseAndRecordsTheHistory() {
+    void submitAnswersReceivedAndTheBackgroundDeliverySendsTheCase() {
         String caseUrl = createCase();
 
         EntityExchangeResult<JsonNode> submitted = post(caseUrl + "/submit");
 
         assertThat(submitted.getStatus()).isEqualTo(HttpStatus.OK);
-        assertThat(submitted.getResponseBody().get("status").asString()).isEqualTo("SENT");
-        assertThat(get(caseUrl).getResponseBody().get("status").asString()).isEqualTo("SENT");
+        assertThat(submitted.getResponseBody().get("status").asString()).isEqualTo("SUBMITTED");
+        assertThat(statusOf(caseUrl)).isEqualTo("SUBMITTED");
+        assertThat(historyOf(caseUrl)).containsExactly("DRAFT", "SUBMITTED");
+
+        deliverEverythingDue();
+
+        assertThat(statusOf(caseUrl)).isEqualTo("SENT");
         assertThat(historyOf(caseUrl)).containsExactly("DRAFT", "SUBMITTED", "SENT");
     }
 
     @Test
-    void aSentCaseCannotBeSubmittedOrRetriedAndKeepsItsHistory() {
+    void submittingAgainBeforeDeliveryIs409AndChangesNothing() {
         String caseUrl = createCase();
         post(caseUrl + "/submit");
 
         EntityExchangeResult<JsonNode> again = post(caseUrl + "/submit");
-        EntityExchangeResult<JsonNode> retry = post(caseUrl + "/retry");
+
+        assertThat(again.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(again.getResponseBody().get("currentStatus").asString()).isEqualTo("SUBMITTED");
+        assertThat(historyOf(caseUrl)).containsExactly("DRAFT", "SUBMITTED");
+    }
+
+    @Test
+    void aSentCaseCannotBeSubmittedAgainAndKeepsItsHistory() {
+        String caseUrl = createCase();
+        post(caseUrl + "/submit");
+        deliverEverythingDue();
+
+        EntityExchangeResult<JsonNode> again = post(caseUrl + "/submit");
 
         assertThat(again.getStatus()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(again.getResponseHeaders().getContentType())
@@ -97,18 +127,14 @@ class CaseSubmissionIntegrationTest {
         assertThat(again.getResponseBody().get("title").asString())
                 .isEqualTo("Otillåten statusändring");
         assertThat(again.getResponseBody().get("currentStatus").asString()).isEqualTo("SENT");
-        assertThat(retry.getStatus()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(historyOf(caseUrl)).containsExactly("DRAFT", "SUBMITTED", "SENT");
     }
 
     @Test
-    void aDraftCannotBeRetried() {
+    void thereIsNoRetryEndpointAnyMore() {
         String caseUrl = createCase();
 
-        EntityExchangeResult<JsonNode> retry = post(caseUrl + "/retry");
-
-        assertThat(retry.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(retry.getResponseBody().get("currentStatus").asString()).isEqualTo("DRAFT");
+        assertThat(post(caseUrl + "/retry").getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(historyOf(caseUrl)).containsExactly("DRAFT");
     }
 

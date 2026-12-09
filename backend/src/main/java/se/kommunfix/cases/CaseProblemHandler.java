@@ -88,21 +88,6 @@ class CaseProblemHandler {
         return respond(problem);
     }
 
-    /** A retry after the last allowed delivery attempt. The case stays DELIVERY_FAILED. */
-    @ExceptionHandler(DeliveryAttemptsExhaustedException.class)
-    ResponseEntity<ProblemDetail> attemptsExhausted(
-            DeliveryAttemptsExhaustedException e, HttpServletRequest request) {
-        ProblemDetail problem =
-                problem(
-                        HttpStatus.CONFLICT,
-                        "Inga fler leveransförsök",
-                        e.getMessage(),
-                        request.getRequestURI());
-        problem.setProperty("currentStatus", CaseStatus.DELIVERY_FAILED);
-        problem.setProperty("maxAttempts", Case.MAX_DELIVERY_ATTEMPTS);
-        return respond(problem);
-    }
-
     private static ResponseEntity<ProblemDetail> invalidFields(
             List<String> fields, HttpServletRequest request) {
         ProblemDetail problem =

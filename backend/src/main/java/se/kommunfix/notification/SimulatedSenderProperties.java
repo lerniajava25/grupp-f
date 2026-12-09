@@ -11,7 +11,8 @@ import org.springframework.validation.annotation.Validated;
  * address.
  *
  * @param recipient placeholder address, until the municipality registry exists
- * @param failDeliveries if true, every delivery fails (to try DELIVERY_FAILED and retry by hand)
+ * @param failDeliveries if true, every delivery fails (to try DELIVERY_FAILED, the automatic
+ *     retries and NEEDS_ATTENTION)
  */
 @Validated
 @ConfigurationProperties("kommunfix.notification.simulated")

@@ -5,9 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
@@ -17,15 +20,23 @@ import tools.jackson.databind.JsonNode;
 /**
  * Failed deliveries over real HTTP and the real PostGIS test database. The real simulated recipient
  * is switched to fail every delivery ({@code fail-deliveries=true}), the same switch a developer
- * uses to try this by hand.
+ * uses to try this by hand. The pauses are zero, so every retry is due at once; the scheduled job
+ * is off in tests and the test runs the delivery itself. The batch is large because the shared test
+ * database may hold other due cases.
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "kommunfix.notification.simulated.fail-deliveries=true")
+        properties = {
+            "kommunfix.notification.simulated.fail-deliveries=true",
+            "kommunfix.delivery.pauses=0s,0s,0s,0s",
+            "kommunfix.delivery.batch-size=10000"
+        })
 @AutoConfigureRestTestClient
+@ExtendWith(OutputCaptureExtension.class)
 class CaseDeliveryFailureIntegrationTest {
 
     @Autowired private RestTestClient http;
+    @Autowired private CaseDeliveryService delivery;
 
     private EntityExchangeResult<JsonNode> post(String path) {
         return http.post().uri(path).exchange().returnResult(JsonNode.class);
@@ -49,9 +60,22 @@ class CaseDeliveryFailureIntegrationTest {
         return "/api/cases/" + created.getResponseBody().get("id").asString();
     }
 
-    private String statusAfter(EntityExchangeResult<JsonNode> result) {
-        assertThat(result.getStatus()).isEqualTo(HttpStatus.OK);
-        return result.getResponseBody().get("status").asString();
+    private String submit() {
+        String caseUrl = createCase();
+        EntityExchangeResult<JsonNode> submitted = post(caseUrl + "/submit");
+        assertThat(submitted.getStatus()).isEqualTo(HttpStatus.OK);
+        assertThat(submitted.getResponseBody().get("status").asString()).isEqualTo("SUBMITTED");
+        return caseUrl;
+    }
+
+    private String statusOf(String caseUrl) {
+        return http.get()
+                .uri(caseUrl)
+                .exchange()
+                .returnResult(JsonNode.class)
+                .getResponseBody()
+                .get("status")
+                .asString();
     }
 
     private List<String> historyOf(String caseUrl) {
@@ -67,41 +91,46 @@ class CaseDeliveryFailureIntegrationTest {
     }
 
     @Test
-    void aFailedSubmitIs200WithStatusDeliveryFailed() {
-        String caseUrl = createCase();
+    void aFailedAttemptKeepsTheCaseAndBooksAnAutomaticRetry() {
+        String caseUrl = submit();
 
-        assertThat(statusAfter(post(caseUrl + "/submit"))).isEqualTo("DELIVERY_FAILED");
+        delivery.deliverDueCases();
+
+        assertThat(statusOf(caseUrl)).isEqualTo("DELIVERY_FAILED");
         assertThat(historyOf(caseUrl)).containsExactly("DRAFT", "SUBMITTED", "DELIVERY_FAILED");
     }
 
     @Test
-    void afterThreeFailedAttemptsTheNextRetryIs409AndTheCaseStaysFailed() {
-        String caseUrl = createCase();
-        assertThat(statusAfter(post(caseUrl + "/submit"))).isEqualTo("DELIVERY_FAILED");
-        assertThat(statusAfter(post(caseUrl + "/retry"))).isEqualTo("DELIVERY_FAILED");
-        assertThat(statusAfter(post(caseUrl + "/retry"))).isEqualTo("DELIVERY_FAILED");
+    void afterFiveFailedAttemptsTheCaseNeedsAttentionWithOneErrorLine(CapturedOutput output) {
+        String caseUrl = submit();
+        String id = caseUrl.substring(caseUrl.lastIndexOf('/') + 1);
 
-        EntityExchangeResult<JsonNode> fourth = post(caseUrl + "/retry");
+        for (int run = 0; run < 1000 && delivery.deliverDueCases() > 0; run++) {
+            // every attempt fails; the pauses are zero, so the next one is due at once
+        }
 
-        assertThat(fourth.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(fourth.getResponseBody().get("title").asString())
-                .isEqualTo("Inga fler leveransförsök");
-        assertThat(fourth.getResponseBody().get("maxAttempts").asInt()).isEqualTo(3);
+        assertThat(statusOf(caseUrl)).isEqualTo("NEEDS_ATTENTION");
         assertThat(historyOf(caseUrl))
                 .containsExactly(
                         "DRAFT",
                         "SUBMITTED",
                         "DELIVERY_FAILED",
                         "DELIVERY_FAILED",
-                        "DELIVERY_FAILED");
-        assertThat(
-                        http.get()
-                                .uri(caseUrl)
-                                .exchange()
-                                .returnResult(JsonNode.class)
-                                .getResponseBody()
-                                .get("status")
-                                .asString())
-                .isEqualTo("DELIVERY_FAILED");
+                        "DELIVERY_FAILED",
+                        "DELIVERY_FAILED",
+                        "DELIVERY_FAILED",
+                        "NEEDS_ATTENTION");
+        List<String> errorLinesOfThisCase =
+                output.getAll()
+                        .lines()
+                        .filter(line -> line.contains(" ERROR ") && line.contains(id))
+                        .toList();
+        assertThat(errorLinesOfThisCase).hasSize(1);
+        assertThat(output).doesNotContain("Klotter på muren");
+
+        EntityExchangeResult<JsonNode> again = post(caseUrl + "/submit");
+        assertThat(again.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(again.getResponseBody().get("currentStatus").asString())
+                .isEqualTo("NEEDS_ATTENTION");
     }
 }
