@@ -14,6 +14,7 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import se.kommunfix.ai.Category;
+import se.kommunfix.municipality.Municipality;
 
 /**
  * {@link CaseRepository} against the real PostGIS test database, with the schema from the Flyway
@@ -154,5 +155,31 @@ class CaseRepositoryTest {
         assertThatThrownBy(() -> insertRow(0, 0, "ARCHIVED"))
                 .isInstanceOf(PersistenceException.class)
                 .hasMessageContaining("cases_status_valid");
+    }
+
+    @Test
+    void aCaseKeepsItsMunicipality() {
+        Municipality goteborg = entityManager.find(Municipality.class, "1480");
+        Case saved =
+                saveAndClear(
+                        new Case(
+                                "Trasig gatlykta",
+                                "Lyktan vid gångvägen lyser inte.",
+                                Category.STREET_LIGHTING,
+                                57.7066,
+                                11.9668,
+                                IMAGE_KEY,
+                                goteborg));
+
+        Case read = repository.findById(saved.getId()).orElseThrow();
+
+        assertThat(read.getMunicipality().getCode()).isEqualTo("1480");
+    }
+
+    @Test
+    void aCaseWithoutAMunicipalityHasNone() {
+        Case saved = saveAndClear(streetLight());
+
+        assertThat(repository.findById(saved.getId()).orElseThrow().getMunicipality()).isNull();
     }
 }

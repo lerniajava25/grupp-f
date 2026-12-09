@@ -1,10 +1,10 @@
 package se.kommunfix.municipality;
 
 /**
- * Test-only municipalities, shared by the tests of this package. The registry has no real rows yet
- * (docs/api-municipalities.md), so tests insert their own: squares in the open Baltic Sea, 89 km
- * from Gotland and outside Swedish waters, where no real municipality will ever be. Their codes
- * (99xx) are not real municipality codes.
+ * Test-only municipalities, shared by the tests of this package, so a test controls its own
+ * borders: squares in the open Baltic Sea, 89 km from Gotland and outside Swedish waters, 64.7 km
+ * from the nearest real municipality of migration V5, where no real municipality will ever be.
+ * Their codes (99xx) are not real municipality codes.
  */
 final class TestMunicipalities {
 

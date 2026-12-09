@@ -9,7 +9,7 @@ package se.kommunfix.municipality;
  */
 public record MunicipalityResponse(String code, String name) {
 
-    static MunicipalityResponse from(Municipality municipality) {
+    public static MunicipalityResponse from(Municipality municipality) {
         return new MunicipalityResponse(municipality.getCode(), municipality.getName());
     }
 }

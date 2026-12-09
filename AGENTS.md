@@ -40,8 +40,9 @@ Backend services, one package each under `se.kommunfix` (organise by feature, no
 | Notification | `se.kommunfix.notification` | Send approved cases by email or to a simulated recipient. |
 
 (`cases` because `case` is a Java keyword.) `cases`, `storage`, `ai`, `metadata`, `notification` and
-`municipality` exist (`notification` with a simulated recipient only; `municipality` with an empty
-registry: no boundary data yet, see [docs/api-municipalities.md](docs/api-municipalities.md)); `user`
+`municipality` exist (`notification` with a simulated recipient only; `municipality` with
+Lantmäteriet's borders for all 290 municipalities and placeholder addresses, see
+[docs/api-municipalities.md](docs/api-municipalities.md)); `user`
 and `geo` do not exist yet. Create them test-first as features arrive.
 
 | Part | Where | Notes |
@@ -53,7 +54,7 @@ and `geo` do not exist yet. Create them test-first as features arrive.
 | AI analysis | `se.kommunfix.ai` | Provider-independent core: `ImageAnalyzer` interface, `SuggestionParser` (strict JSON, licence plates redacted), prompt in `ai/case-suggestion-prompt.txt`, `AiImageConverter` (the AI copy: decodes JPEG/PNG/WebP in pure Java and HEIC via libheif (FFM, NightMonkeys); EXIF orientation (HEIC: libheif's irot), max 1600 px, JPEG q85, no metadata; the original is never sent), `MetadataStripper` (final safety net: no metadata/GPS ever reaches the AI). `GeminiImageAnalyzer` (Spring AI 2.1, Google GenAI chat model, 20 s timeout, no retries, any error → no suggestion; logs duration, and on failure root cause, HTTP status and Google's error code/message, key masked) when `GOOGLE_API_KEY` is set; otherwise `FakeImageAnalyzer`. Config: `GOOGLE_API_KEY`, `GEMINI_MODEL` (default `gemini-3.8-flash`). Tests never call Gemini (mocked `ChatModel`, local HTTP stub); `GeminiSmokeIT` is a manual opt-in smoke test. |
 | CI | `.github/workflows/ci.yml` | `./mvnw verify` from the repo root; frontend job always runs lint, test and build. |
 
-Endpoints today: `GET /api/health` → `{"status":"ok"}`, `POST /api/cases`, `GET /api/cases/{id}`, `POST /api/cases/{id}/submit` and `GET /api/cases/{id}/events` (create/read a case, approve it, read its history; a background job in `cases` delivers approved cases to a simulated recipient with automatic retries and deletes drafts not submitted within 24 hours, see [docs/case-lifecycle.md](docs/case-lifecycle.md); tables `cases` and `case_events`; documented in [docs/api-cases.md](docs/api-cases.md)), `POST /api/images/analyze` (upload → EXIF/GPS metadata → private storage; documented in [docs/api-images.md](docs/api-images.md)), and `POST /api/municipalities/lookup` (position → municipality code and name, table `municipalities`; answers 404 everywhere until boundary data is added; documented in [docs/api-municipalities.md](docs/api-municipalities.md)).
+Endpoints today: `GET /api/health` → `{"status":"ok"}`, `POST /api/cases`, `GET /api/cases/{id}`, `POST /api/cases/{id}/submit` and `GET /api/cases/{id}/events` (create/read a case, approve it, read its history; every case gets the municipality at its position and a position in no municipality is 400; a background job in `cases` delivers approved cases to a simulated recipient, addressed to the case's municipality, with automatic retries and deletes drafts not submitted within 24 hours, see [docs/case-lifecycle.md](docs/case-lifecycle.md); tables `cases` and `case_events`; documented in [docs/api-cases.md](docs/api-cases.md)), `POST /api/images/analyze` (upload → EXIF/GPS metadata → private storage; documented in [docs/api-images.md](docs/api-images.md)), and `POST /api/municipalities/lookup` (position → municipality code and name, table `municipalities`; answers 404 everywhere until boundary data is added; documented in [docs/api-municipalities.md](docs/api-municipalities.md)).
 
 ## 3. Development workflow: TDD (Red → Green → Refactor)
 

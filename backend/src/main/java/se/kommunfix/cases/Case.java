@@ -5,9 +5,12 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
@@ -17,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import se.kommunfix.ai.Category;
+import se.kommunfix.municipality.Municipality;
 
 /**
  * A problem reported by a citizen: one row in the table {@code cases} (created by the Flyway
@@ -65,6 +69,14 @@ public class Case {
     /** Null when the case is not waiting for delivery (database check, migration V4). */
     private Instant nextAttemptAt;
 
+    /**
+     * Where the case is sent (column {@code municipality_code}, migration V6). Every case created
+     * through the API has one; only a case from before V6 outside every municipality has none.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "municipality_code")
+    private Municipality municipality;
+
     /** The history, oldest first. Saved together with the case (cascade). */
     @OneToMany(mappedBy = "reportedCase", cascade = CascadeType.ALL)
     @OrderBy("occurredAt ASC, id ASC")
@@ -73,7 +85,7 @@ public class Case {
     /** Only for JPA, which creates the object first and then fills in the fields. */
     protected Case() {}
 
-    /** A new draft case, created now. */
+    /** A new draft case without a municipality, created now. It cannot be delivered. */
     public Case(
             String title,
             String description,
@@ -81,6 +93,19 @@ public class Case {
             double latitude,
             double longitude,
             UUID imageKey) {
+        this(title, description, category, latitude, longitude, imageKey, null);
+    }
+
+    /** A new draft case in a municipality, created now. */
+    public Case(
+            String title,
+            String description,
+            Category category,
+            double latitude,
+            double longitude,
+            UUID imageKey,
+            Municipality municipality) {
+        this.municipality = municipality;
         this.title = title;
         this.description = description;
         this.category = category;
@@ -118,6 +143,11 @@ public class Case {
 
     public UUID getImageKey() {
         return imageKey;
+    }
+
+    /** The municipality the case is sent to; null if it has none (see the field). */
+    public Municipality getMunicipality() {
+        return municipality;
     }
 
     public CaseStatus getStatus() {

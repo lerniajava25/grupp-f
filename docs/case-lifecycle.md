@@ -28,6 +28,7 @@ DRAFT ──submit──▶ SUBMITTED ──delivered──▶ SENT
                    │
                    └── last attempt not delivered ──▶ NEEDS_ATTENTION
    (SUBMITTED ── every attempt started, none reported back ──▶ NEEDS_ATTENTION)
+   (SUBMITTED / DELIVERY_FAILED ── no municipality, so no recipient ──▶ NEEDS_ATTENTION)
 ```
 
 | Status | Meaning |
@@ -36,7 +37,7 @@ DRAFT ──submit──▶ SUBMITTED ──delivered──▶ SENT
 | `SUBMITTED` | Approved and stored ("received"); waiting for its first delivery attempt. |
 | `SENT` | Delivered to the recipient. Final. |
 | `DELIVERY_FAILED` | At least one attempt failed; the next automatic attempt is booked. Still "received" for the user. |
-| `NEEDS_ATTENTION` | All automatic attempts failed. A person has to act. Never deleted automatically. |
+| `NEEDS_ATTENTION` | All automatic attempts failed, or the case has no municipality to send it to. A person has to act. Never deleted automatically. |
 
 All allowed changes are defined in one place. Any other change is refused with `409` and changes nothing.
 `NEEDS_ATTENTION` has no way out yet: staff "send again" (`NEEDS_ATTENTION → SUBMITTED`) comes with Block E.
@@ -61,7 +62,7 @@ A scheduled job looks for due cases every 30 seconds and sends them.
 A case gets **5 attempts** in total: the first one right after submit, then one after each pause of **1 min, 5 min, 30 min and 2 h** (about 2 h 36 min in all).
 The pauses are one config list (`kommunfix.delivery.pauses`); with N pauses a case gets N + 1 attempts.
 The user never has to act, and closing the tab does not matter.
-The recipient is still **simulated**: nothing leaves the server.
+Each case is addressed to its municipality's contact address from the registry (a placeholder for now); the sender is still **simulated**: nothing leaves the server.
 
 The sender is never called inside a database transaction:
 
@@ -79,6 +80,7 @@ Files: `cases/CaseDeliveryService.java`, `cases/DeliveryPolicy.java`, `cases/Del
 
 When the last attempt fails, the case becomes `NEEDS_ATTENTION` and the backend writes **one ERROR log line** with the case id only (`Case … needs attention: automatic delivery gave up`), for monitoring to alert on.
 The same happens to a case whose attempts all started but never reported back.
+A case **without a municipality** (only possible for one created before migration V6 at a position in no municipality; the API refuses such positions now) has no recipient: it goes to `NEEDS_ATTENTION` when it is due, without an attempt, with the line `Case … needs attention: it has no municipality to send it to`.
 Such a case is **never deleted automatically**.
 Files: `cases/CaseDeliveryService.java` (`giveUp`).
 

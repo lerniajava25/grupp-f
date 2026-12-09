@@ -7,7 +7,10 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.validation.autoconfigure.ValidationAutoConfiguration;
 
-/** The simulated sender is the CaseSender; its settings are checked at startup. */
+/**
+ * The simulated sender is the CaseSender. It has no recipient setting: each case goes to its
+ * municipality's address from the registry.
+ */
 class NotificationConfigurationTest {
 
     private final ApplicationContextRunner runner =
@@ -17,36 +20,21 @@ class NotificationConfigurationTest {
 
     @Test
     void theSimulatedSenderIsTheCaseSender() {
-        runner.withPropertyValues("kommunfix.notification.simulated.recipient=a@kommun.example")
-                .run(context -> {
-                    assertThat(context).hasSingleBean(CaseSender.class);
-                    assertThat(context.getBean(CaseSender.class))
-                            .isInstanceOf(SimulatedCaseSender.class);
-                    assertThat(context.getBean(SimulatedSenderProperties.class))
-                            .isEqualTo(new SimulatedSenderProperties("a@kommun.example", false));
-                });
+        runner.run(context -> {
+            assertThat(context).hasSingleBean(CaseSender.class);
+            assertThat(context.getBean(CaseSender.class)).isInstanceOf(SimulatedCaseSender.class);
+            assertThat(context.getBean(SimulatedSenderProperties.class))
+                    .isEqualTo(new SimulatedSenderProperties(false));
+        });
     }
 
     @Test
     void failDeliveriesCanBeSwitchedOn() {
-        runner.withPropertyValues(
-                        "kommunfix.notification.simulated.recipient=a@kommun.example",
-                        "kommunfix.notification.simulated.fail-deliveries=true")
+        runner.withPropertyValues("kommunfix.notification.simulated.fail-deliveries=true")
                 .run(context ->
                         assertThat(
                                         context.getBean(SimulatedSenderProperties.class)
                                                 .failDeliveries())
                                 .isTrue());
-    }
-
-    @Test
-    void aMissingRecipientStopsTheStartup() {
-        runner.run(context -> assertThat(context).hasFailed());
-    }
-
-    @Test
-    void aRecipientThatIsNotAnEmailAddressStopsTheStartup() {
-        runner.withPropertyValues("kommunfix.notification.simulated.recipient=not-an-address")
-                .run(context -> assertThat(context).hasFailed());
     }
 }

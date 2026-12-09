@@ -1,10 +1,13 @@
 package se.kommunfix.cases;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.kommunfix.ai.Category;
+import se.kommunfix.municipality.Municipality;
+import se.kommunfix.municipality.MunicipalityService;
 
 /**
  * Creates and reads cases. The only class that uses {@link CaseRepository}; the controller talks to
@@ -14,28 +17,37 @@ import se.kommunfix.ai.Category;
 public class CaseService {
 
     private final CaseRepository repository;
+    private final MunicipalityService municipalities;
 
-    public CaseService(CaseRepository repository) {
+    public CaseService(CaseRepository repository, MunicipalityService municipalities) {
         this.repository = repository;
+        this.municipalities = municipalities;
     }
 
     /**
-     * Saves a new draft case.
+     * Saves a new draft case in the municipality at its position.
      *
+     * @throws PositionOutsideMunicipalityException if no municipality covers the position (also
+     *     names the category if that is unknown too)
      * @throws UnknownCategoryException if the category is not a known category name
      */
     @Transactional
     public CaseResponse create(CreateCaseRequest request) {
-        Category category =
-                Category.fromText(request.category()).orElseThrow(UnknownCategoryException::new);
+        Optional<Category> category = Category.fromText(request.category());
+        Municipality municipality =
+                municipalities
+                        .findAt(request.latitude(), request.longitude())
+                        .orElseThrow(
+                                () -> new PositionOutsideMunicipalityException(category.isEmpty()));
         Case newCase =
                 new Case(
                         request.title(),
                         request.description(),
-                        category,
+                        category.orElseThrow(UnknownCategoryException::new),
                         request.latitude(),
                         request.longitude(),
-                        UUID.fromString(request.imageKey()));
+                        UUID.fromString(request.imageKey()),
+                        municipality);
         return CaseResponse.from(repository.save(newCase));
     }
 

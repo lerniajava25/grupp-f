@@ -4,9 +4,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * A pretend recipient for development and the MVP: nothing is sent anywhere. A delivery only writes
- * the case id and the placeholder address to the log, never the case content (GDPR). With {@code
- * fail-deliveries=true} every delivery fails instead.
+ * A pretend recipient for development and the MVP: nothing is sent anywhere, not even to the
+ * municipality's address in the message. A delivery only writes the case id to the log, never the
+ * case content or the address (GDPR). With {@code fail-deliveries=true} every delivery fails
+ * instead.
  */
 public class SimulatedCaseSender implements CaseSender {
 
@@ -23,9 +24,6 @@ public class SimulatedCaseSender implements CaseSender {
         if (properties.failDeliveries()) {
             throw new DeliveryFailedException("Simulated delivery failure (fail-deliveries=true).");
         }
-        log.info(
-                "Case {} delivered to {} (simulated, nothing was sent)",
-                message.caseId(),
-                properties.recipient());
+        log.info("Case {} delivered (simulated, nothing was sent)", message.caseId());
     }
 }

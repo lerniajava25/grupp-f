@@ -4,9 +4,9 @@
 > ([docs/api-images.md](docs/api-images.md)) and the case API: create, read, approve and history
 > under `/api/cases`, with delivery to a simulated recipient in the background (automatic retries)
 > ([docs/api-cases.md](docs/api-cases.md)), and `POST /api/municipalities/lookup`
-> ([docs/api-municipalities.md](docs/api-municipalities.md)). The municipality registry has **no
-> boundary data yet**, so the lookup answers 404 everywhere until it is added: SCB's simplified
-> boundaries failed our 27-point test, and Lantmäteriet's boundaries are on order.
+> ([docs/api-municipalities.md](docs/api-municipalities.md)). The registry holds Sweden's 290
+> municipalities with Lantmäteriet's borders; every new case gets the municipality at its position
+> and is addressed to it (placeholder addresses only, so nothing reaches a real municipality).
 
 ## The idea
 
@@ -104,8 +104,8 @@ More detail, including the development rules, is in [AGENTS.md](AGENTS.md).
 
 ## Known limitations
 
-- **No municipality boundaries yet:** the registry table exists but is empty, so every lookup is 404
-  ([why](docs/api-municipalities.md)). Lantmäteriet's boundaries are on order.
+- **Placeholder municipality addresses:** every municipality has a `kommun-<code>@kommunfix.example`
+  address, and the database refuses real ones until an approved migration allows them.
 - **Municipality integration:** municipalities have no common intake API. Email (or a simulated
   recipient) is used for now, and contact details must be maintained manually.
 - **Missing GPS:** many images lack location data (stripped by the phone, app or screenshot). The user
@@ -285,6 +285,15 @@ If the backend stops at startup with `password authentication failed for user "k
 was not loaded (missing flag), or the database volume was created with another password, for
 example before `init-env.sh` replaced `change-me` (`docker compose down -v` wipes the volume). With
 `Connection to localhost:5432 refused`, the database is not running (or `POSTGRES_PORT` differs).
+
+## Data sources
+
+- **Municipality borders:** "Kommun, län och rike Nedladdning", © Lantmäteriet, licensed under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (Lantmäteriet's "Användningsvillkor för
+  värdefulla datamängder"). **The data has been processed:** the borders are simplified (10 m
+  tolerance) and rounded to 1 m, and only the municipality code and name are kept. Generated into
+  `V5__insert_municipalities.sql` by `scripts/municipalities/generate-migration.sh`; details in
+  [docs/api-municipalities.md](docs/api-municipalities.md).
 
 ## Repository layout
 

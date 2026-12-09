@@ -17,8 +17,9 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * POST /api/municipalities/lookup over real HTTP, through the whole application and the real
- * PostGIS test database. The registry has no real rows yet, so this test adds one test-only
- * municipality ({@link TestMunicipalities}) and removes it afterwards.
+ * PostGIS test database, which holds the real municipalities of migration V5. To control its own
+ * borders, this test adds one test-only municipality ({@link TestMunicipalities}) far from them and
+ * removes it afterwards.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient

@@ -5,21 +5,13 @@ Public, read-only, stores nothing and logs nothing.
 
 Implementation: `se.kommunfix.municipality` (`MunicipalityController` → `MunicipalityService` →
 `MunicipalityRepository`). The data lives in the PostgreSQL/PostGIS table `municipalities` (Flyway
-migration `V3__create_municipalities.sql`).
+migrations `V3__create_municipalities.sql` for the table, `V5__insert_municipalities.sql` for the
+rows). `se.kommunfix.cases` uses `MunicipalityService.findAt` to give each new case its
+municipality.
 
-> **The registry has no rows yet.** Until boundary data is added, `POST /api/municipalities/lookup`
-> answers **404 for every position**. This is deliberate, not a bug.
->
-> **Why:** the only free boundary file we could test, SCB's "Digitala gränser" (CC0), is too
-> simplified for a point lookup. In a 27-point test it put Gamla stan, Västra hamnen, Kalmar castle
-> and 6 other Swedish places in no municipality, and Karolinska sjukhuset (Solna) in Stockholm.
-> Taking "the nearest municipality within N metres" did not help: an N large enough for the coast
-> (2.6 km) also made Tornio (Finland) and Halden (Norway) Swedish. SCB warns about this itself:
-> "Gränserna är inte lämpliga för analyser."
->
-> **Next:** Lantmäteriet's municipality boundaries ("Kommun, län och rike") have been ordered. When
-> they arrive they are checked against the same 27 points (see [Checking new data](#checking-new-boundary-data))
-> and added as their own migration.
+The registry holds **Sweden's 290 municipalities** with Lantmäteriet's borders (migration
+`V5__insert_municipalities.sql`, see [Data source](#data-source-and-licence)). Every new case gets
+its municipality from the same lookup ([api-cases.md](api-cases.md)).
 
 ## `POST /api/municipalities/lookup`
 
@@ -63,6 +55,17 @@ The municipality's contact address is never part of the response.
   cannot convert every point on Earth to the coordinate system the boundaries are stored in
   (SWEREF 99 TM), for example 0° N 105° E, and inside this box it always can.
 - No "nearest municipality" rule: a point in no municipality is 404.
+- **The territorial sea belongs to the coastal municipality** (see below).
+
+### Decision: a position in the territorial sea belongs to the coastal municipality
+
+Decided 2026-12-09. Lantmäteriet's official municipality borders include Sweden's territorial sea
+(about 12 nautical miles out), so a position there is in the coastal municipality, and the lookup
+answers it. **Why:** that is how the official borders are drawn, and reports from piers, jetties,
+beaches and buoys must get a recipient. The open sea outside the territorial sea is in no
+municipality: 404 here, and a case there is refused with 400. Point 27 of the known-point test
+(8 km off Varberg) therefore expects Varberg (1383), and point 28 (40 km off Varberg) expects no
+municipality.
 
 ## Errors
 
@@ -75,7 +78,7 @@ data: responses never echo it and the backend never logs it.
 |--------|---------|------|
 | 400 | `Ogiltig position` | `latitude` or `longitude` is missing, `null` or out of range. `fields` names them, sorted. |
 | 400 | `Ogiltig begäran` | The body is missing, is not JSON, or a value has the wrong JSON type (e.g. `"latitude": "abc"`). |
-| 404 | `Ingen kommun på platsen` | No municipality covers the position, or it is outside Sweden's bounding box. Today: every position (no data yet). |
+| 404 | `Ingen kommun på platsen` | No municipality covers the position (abroad, or the open sea outside the territorial sea), or it is outside Sweden's bounding box. |
 
 ```json
 {
@@ -104,8 +107,7 @@ in a URL.
 ```bash
 curl -sS -X POST http://localhost:8080/api/municipalities/lookup \
   -H 'Content-Type: application/json' -d '{"latitude":57.6953,"longitude":11.9922}'
-# Today: 404 "Ingen kommun på platsen" (no data yet).
-# With boundary data: {"code":"1480","name":"Göteborg"}
+# {"code":"1480","name":"Göteborg"}
 ```
 
 ## Storage
@@ -121,9 +123,50 @@ Table `municipalities` (`V3__create_municipalities.sql`):
 
 The boundary is only used inside the database; the Java entity does not map it.
 
+The rows come from `V5__insert_municipalities.sql` (generated, 4.4 MB, one `INSERT` per
+municipality). Every contact address is the placeholder `kommun-<code>@kommunfix.example`. A data
+update is a **new** migration with the next free number, never an edit of V5.
+
+## Data source and licence
+
+**"Kommun, län och rike Nedladdning", © Lantmäteriet**, licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) under Lantmäteriet's "Användningsvillkor
+för värdefulla datamängder". **The data has been processed:**
+
+- the borders are simplified together with `ST_CoverageSimplify` and a **10 m tolerance**, so
+  neighbours keep one shared border with no gaps or overlaps;
+- coordinates are rounded to 1 m (SWEREF 99 TM, EPSG:3006);
+- only the municipality code (`kommunkod`) and short name (`namnkortform`) are kept, and a
+  placeholder contact address is added.
+
+The same credit is in the README and in the header of the migration. The raw file is never stored
+in the repository.
+
+**Why 10 m:** a coarser tolerance cuts thin border slivers. At 25 m some borders moved up to 608 m;
+at 10 m the largest shift is 89 m (most are a few metres) for a 4.4 MB migration instead of 2.6 MB.
+Border correctness is the reason SCB's simplified data was not used.
+
+### Regenerating
+
+```bash
+scripts/municipalities/generate-migration.sh <path>/kommun-lan-rike_aktuell.zip \
+  backend/src/main/resources/db/migration/V<next>__update_municipalities.sql
+```
+
+Needs Python 3 (standard library only) and Docker. The script unpacks the zip into a temporary
+folder, loads the GeoPackage into a throwaway PostGIS container (the image from
+`docker-compose.yml`), applies V1–V4, simplifies, and **refuses to write the file** unless there
+are 290 valid rows, no coverage gaps or overlaps, and all 28 known points are right. The same zip
+always gives the same file.
+
+**Limitation:** the script writes `INSERT`s for an empty table. Cases reference municipalities by
+code, so a later update cannot simply delete and re-insert the rows: it needs an
+`INSERT … ON CONFLICT (code) DO UPDATE` form (and a decision for municipalities that disappear).
+That is left until a data update is actually needed.
+
 ## Checking new boundary data
 
-`scripts/municipalities/check-known-points.sql` runs the 27-point test against any database with
+`scripts/municipalities/check-known-points.sql` runs the 28-point test against any database with
 this table, and prints:
 
 - for each point, the expected municipality, the answer, and the nearest municipality with its distance;
@@ -137,7 +180,16 @@ The points include city centres, harbours, islands, places near the borders with
 Finland, foreign towns and open sea. Their positions are landmark positions, accurate to about
 ±100 m.
 
-Result for SCB's simplified boundaries (2026-12-07):
+The same 28 points run on every build as `MunicipalityKnownPointsTest`, on the real V5 data.
+
+**Result for Lantmäteriet's borders as in V5 (10 m), 2026-12-09:** **28 of 28 right with N = 0**:
+all 21 Swedish points in their municipality, point 27 (territorial sea off Varberg) in Varberg,
+and the 6 foreign and open-sea points in none. For points 1–27, Lantmäteriet's raw borders and
+the simplified ones at 10, 25, 50 and 100 m all gave the same answers; point 28 was checked at
+10 and 25 m.
+
+Earlier result for SCB's simplified boundaries (2026-12-07), with the old 27 points (point 27 then
+expected "sea"), why they were not used:
 
 | N (metres) | Swedish points wrong (of 21) | Abroad or sea given a municipality (of 6) |
 |-----------:|-----------------------------|-------------------------------------------|
@@ -146,7 +198,3 @@ Result for SCB's simplified boundaries (2026-12-07):
 | 1,000 | 3 | 0 |
 | 2,000 | 3 | 1 (Tornio) |
 | 3,000 | 1 (Karolinska, at an inner border) | 2 (Tornio, Halden) |
-
-**Data source credit:** when Lantmäteriet's boundaries are added, their licence must be credited
-here and in the README. Lantmäteriet's download catalogue lists the dataset as `CC-BY-4.0`
-(credit: "© Lantmäteriet"); the terms are confirmed when the data arrives.

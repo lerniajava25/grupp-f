@@ -1,4 +1,4 @@
--- Checks municipality boundary data against 27 known points (block D1).
+-- Checks municipality boundary data against 28 known points (blocks D1 and D2).
 --
 -- What it does: for each point it shows the municipality that should contain it, the one the
 -- data puts it in, and the nearest municipality with its distance in metres. The last query sums
@@ -11,9 +11,12 @@
 -- It only reads (a temporary table disappears when the session ends).
 --
 -- The points are landmark positions, accurate to about +/- 100 m. 'ABROAD' and 'SEA' points
--- must get no municipality. Result for SCB's simplified boundaries (2026-12-07): 9 of 21
--- Swedish points wrong or missing with N = 0, and no N gets all 27 right (see
--- docs/api-municipalities.md).
+-- must get no municipality. A position in the territorial sea belongs to the coastal
+-- municipality, as in Lantmäteriet's official borders (decided 2026-12-09): point 27 expects
+-- Varberg, point 28 lies outside the territorial sea. Results: SCB's simplified boundaries
+-- (2026-12-07) got 9 of 21 Swedish points wrong with N = 0; Lantmäteriet's boundaries as in
+-- migration V5 (10 m simplification) get all 28 right with N = 0 (docs/api-municipalities.md).
+-- scripts/municipalities/generate-migration.sh refuses to write a migration with any WRONG.
 
 CREATE TEMPORARY TABLE known_points (n int, label text, latitude float8, longitude float8, expected text);
 INSERT INTO known_points VALUES
@@ -43,7 +46,8 @@ INSERT INTO known_points VALUES
     (24, 'Copenhagen, Denmark',                           55.6761, 12.5683, 'ABROAD'),
     (25, 'Oslo, Norway',                                  59.9139, 10.7522, 'ABROAD'),
     (26, 'Baltic Sea, far out (89 km from Gotland)',      56.5000, 19.5000, 'SEA'),
-    (27, 'Kattegatt, 8 km off Varberg',                   57.1000, 12.1000, 'SEA');
+    (27, 'Kattegatt, 8 km off Varberg (territorial sea)', 57.1000, 12.1000, '1383'),
+    (28, 'Kattegatt, 40 km off Varberg (open sea)',       57.1000, 11.5800, 'SEA');
 
 \echo
 \echo 'Per point (covered = what POST /api/municipalities/lookup answers today):'
