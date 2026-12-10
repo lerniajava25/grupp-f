@@ -1,0 +1,6 @@
+2026-12-10T15:02:10.0000001Z ##[group]Run bash .github/scripts/docker-smoke.sh
+2026-12-10T15:02:10.0000004Z ##[endgroup]
+2026-12-10T15:02:11.0000001Z docker-smoke: building and starting the backend (docker compose --profile app up -d --build)
+2026-12-10T15:03:40.0000001Z #12 ERROR: process "/bin/sh -c ./mvnw -B -q -pl backend package -DskipTests" did not complete successfully: exit code: 1
+2026-12-10T15:03:41.0000001Z ##[error]docker-smoke: FAILED: docker compose --profile app up failed (build or start)
+2026-12-10T15:03:42.0000001Z ##[error]Process completed with exit code 1.

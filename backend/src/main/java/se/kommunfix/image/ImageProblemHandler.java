@@ -2,6 +2,8 @@ package se.kommunfix.image;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -11,10 +13,13 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import se.kommunfix.storage.InvalidImageException;
+import se.kommunfix.storage.StorageUnavailableException;
 
 /** RFC 7807 problem responses for the image API. Messages never echo the client's input. */
 @RestControllerAdvice(assignableTypes = ImageController.class)
 class ImageProblemHandler {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ImageProblemHandler.class);
 
     @ExceptionHandler(InvalidImageException.class)
     ResponseEntity<ProblemDetail> invalidImage(
@@ -28,6 +33,39 @@ class ImageProblemHandler {
                         request);
         problem.setProperty("reason", e.reason().name());
         return ResponseEntity.of(problem).build();
+    }
+
+    @ExceptionHandler(InvalidImageKeyException.class)
+    ResponseEntity<ProblemDetail> invalidKey(
+            InvalidImageKeyException e, HttpServletRequest request) {
+        ProblemDetail problem =
+                problem(HttpStatus.BAD_REQUEST, "Ogiltig bildnyckel", e.getMessage(), request);
+        // The path holds the invalid key: never echo client input.
+        problem.setInstance(URI.create("/api/images"));
+        return ResponseEntity.of(problem).build();
+    }
+
+    @ExceptionHandler(ImageNotFoundException.class)
+    ResponseEntity<ProblemDetail> notFound(ImageNotFoundException e, HttpServletRequest request) {
+        return ResponseEntity.of(
+                        problem(HttpStatus.NOT_FOUND, "Bilden finns inte", e.getMessage(), request))
+                .build();
+    }
+
+    /** Garage failed: the cause is logged (class only), never sent to the client. */
+    @ExceptionHandler(StorageUnavailableException.class)
+    ResponseEntity<ProblemDetail> storageUnavailable(
+            StorageUnavailableException e, HttpServletRequest request) {
+        LOG.warn(
+                "Image storage failed: {}",
+                e.getCause() == null ? "unknown" : e.getCause().getClass().getSimpleName());
+        return ResponseEntity.of(
+                        problem(
+                                HttpStatus.BAD_GATEWAY,
+                                "Bildlagringen svarar inte",
+                                "The image storage did not answer. Try again later.",
+                                request))
+                .build();
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
