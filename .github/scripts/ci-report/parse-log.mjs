@@ -920,8 +920,48 @@ function unknown(lines, check) {
   };
 }
 
+// ---------------------------------------------------------------- docker smoke test
+
+/** docker-smoke.sh: the backend image must build, start and answer ok on /api/health. */
+function dockerSmoke(lines) {
+  const findings = [];
+  const log = lines
+    .map((l) => stripAnnotation(l).match(/docker-smoke: backend log: (.*)$/))
+    .filter(Boolean)
+    .map((m) => m[1].trim())
+    .filter((l) => /ERROR|Exception|FAILED|Caused by|Description:|Action:/.test(l))
+    .slice(0, 10)
+    .map(clip);
+  for (const l of lines) {
+    const m = stripAnnotation(l).match(/docker-smoke: FAILED: (.+)$/);
+    if (!m) continue;
+    const message = m[1].trim();
+    const timeout = message.match(/within (\d+) s/);
+    const buildOrStart = /up failed/.test(message);
+    findings.push({
+      kind: "docker-smoke",
+      title: "Docker – backend-imagen startar inte",
+      file: "backend/Dockerfile",
+      explanation: buildOrStart
+        ? "`docker compose --profile app up --build` misslyckades: imagen från `backend/Dockerfile` gick inte att bygga, eller så gick tjänsterna inte att starta."
+        : `Backend-containern startade men \`/api/health\` svarade inte \`{"status":"ok"}\` inom ${timeout ? timeout[1] : "?"} s. Ofta kraschar appen vid start (se loggraderna nedan).`,
+      details: log,
+      fix:
+        "Kör samma sak lokalt: `./scripts/init-env.sh && docker compose --profile app up --build`, " +
+        "titta i `docker compose logs backend` och rätta felet (t.ex. `backend/Dockerfile`, en saknad " +
+        "miljövariabel i `docker-compose.yml`, eller ett startfel i appen). Avsluta med `docker compose --profile app down -v`.",
+      prompt: `The ci job's Docker smoke test (.github/scripts/docker-smoke.sh) failed: ${message}. ${
+        buildOrStart
+          ? "The backend image (backend/Dockerfile) could not be built or the compose services could not start."
+          : "The backend container started but /api/health did not return {\"status\":\"ok\"} in time."
+      }${log.length ? ` Backend log: ${log.join(" | ")}.` : ""} Reproduce with ./scripts/init-env.sh && docker compose --profile app up --build, fix the cause, and do not skip or weaken the smoke test.`,
+    });
+  }
+  return findings;
+}
+
 const PARSERS = {
-  ci: [enforcer, compileErrors, archunit, testFailures, spotless, spotbugs, jacoco, repoHygiene, compose],
+  ci: [enforcer, compileErrors, archunit, testFailures, spotless, spotbugs, jacoco, repoHygiene, compose, dockerSmoke],
   frontend: [frontendCheck, npm, eslint, tsc, vitest, repoHygiene],
   codeql: [codeql],
   gitleaks: [gitleaks],

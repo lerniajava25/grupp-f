@@ -16,6 +16,7 @@ import se.kommunfix.storage.ImageValidator;
 import se.kommunfix.storage.InvalidImageException;
 import se.kommunfix.storage.StorageService;
 import se.kommunfix.storage.StoredImage;
+import se.kommunfix.storage.StoredObject;
 
 /**
  * Analyses an uploaded image. The original is never stored (GDPR data minimisation):
@@ -75,6 +76,20 @@ public class ImageAnalysisService {
                 metadata.capturedAt().orElse(null),
                 metadata.orientation().orElse(null),
                 suggestion(normalized.jpeg(), stored.contentType()));
+    }
+
+    /**
+     * Opens the stored JPEG with this key. The key is checked before anything is sent to storage.
+     *
+     * @throws InvalidImageKeyException if the key is not a canonical UUID
+     * @throws ImageNotFoundException if there is no such image
+     * @throws se.kommunfix.storage.StorageUnavailableException if Garage fails
+     */
+    public StoredObject open(String objectKey) {
+        if (!StorageService.isObjectKey(objectKey)) {
+            throw new InvalidImageKeyException();
+        }
+        return storageService.open(objectKey).orElseThrow(ImageNotFoundException::new);
     }
 
     private NormalizedImage normalize(byte[] bytes, ImageType type) {

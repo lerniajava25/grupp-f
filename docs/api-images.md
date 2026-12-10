@@ -168,6 +168,32 @@ curl -sS -X POST http://localhost:8080/api/images/analyze \
 The backend needs the storage settings from `.env` (`S3_*`, see `infra/garage/README.md`).
 `GOOGLE_API_KEY` is optional (without it the placeholder suggestion is returned).
 
+## `GET /api/images/{objectKey}`
+
+Returns a stored image: the normalised JPEG from `POST /api/images/analyze` (never the original
+upload). The backend streams it from Garage, so **Garage stays internal** (no public bucket, no
+presigned URL handed to the browser).
+
+| Part | Value |
+|------|-------|
+| `objectKey` | The `objectKey` from `POST /api/images/analyze`: a **UUID** in its canonical lower-case form. Anything else is `400` and is never sent to storage. |
+| `200` | The JPEG bytes. `Content-Type: image/jpeg`, `Content-Length`, `Cache-Control: private` (browsers may cache it, shared caches may not), `X-Content-Type-Options: nosniff`. |
+| `400` `Ogiltig bildnyckel` | The key is not a UUID. The problem's `instance` is `/api/images`, so the input is never echoed. |
+| `404` `Bilden finns inte` | No stored image has this key. |
+| `502` `Bildlagringen svarar inte` | Garage could not be reached or answered with an error. Details are logged (exception class only), never returned. |
+
+Errors are problem details (`application/problem+json`), like for the upload.
+
+> **Not protected yet.** There is no login, so anyone who knows a key can fetch the image. The key
+> is a random UUID (it cannot be guessed, but it can leak). When login arrives this endpoint
+> **must be protected**: see [security.md](security.md), section 3.
+
+```bash
+curl -sS -o image.jpg http://localhost:8080/api/images/00000000-0000-4000-8000-000000000001
+```
+
+Implementation: `ImageController.view` → `ImageAnalysisService.open` → `StorageService.open`.
+
 ### Manual Gemini smoke test
 
 The automated tests never call Gemini: they use a mocked `ChatModel` and a local HTTP stub of the
