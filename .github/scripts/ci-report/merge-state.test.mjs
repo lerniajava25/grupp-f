@@ -1,9 +1,11 @@
 // Conflicting files from `git merge-tree` (fetch only, never a checkout or PR code), and when a PR's
 // mergeability can be trusted.
 // Fixtures (real output from this repository):
-// - merge-tree-conflict.bin: `git merge-tree --write-tree --name-only --no-messages -z` of main
+// - merge-tree-conflict.txt: `git merge-tree --write-tree --name-only --no-messages -z` of main
 //   (ba8ad6f) and PR #44's head before its merge (1616f42), exit code 1, conflict in docs/api-images.md
-// - merge-tree-clean.bin: the same for two commits that merge cleanly, exit code 0
+// - merge-tree-clean.txt: the same for two commits that merge cleanly, exit code 0
+// Stored as text with each NUL written as a line break (a text file, not a binary one); the test
+// turns the line breaks back into NULs, so the parser sees git's exact -z output.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -12,17 +14,18 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseMergeTree, conflictingFiles, effectiveMergeability, gitAuthEnv } from "./merge-state.mjs";
 
-const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url));
+const fixture = (name) =>
+  Buffer.from(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8").replaceAll("\n", "\0"));
 
 test("a real conflict: the conflicting files are listed", () => {
-  assert.deepEqual(parseMergeTree(fixture("merge-tree-conflict.bin"), 1), {
+  assert.deepEqual(parseMergeTree(fixture("merge-tree-conflict.txt"), 1), {
     conflicted: true,
     files: ["docs/api-images.md"],
   });
 });
 
 test("a clean merge has no conflicting files", () => {
-  assert.deepEqual(parseMergeTree(fixture("merge-tree-clean.bin"), 0), { conflicted: false, files: [] });
+  assert.deepEqual(parseMergeTree(fixture("merge-tree-clean.txt"), 0), { conflicted: false, files: [] });
 });
 
 test("any other exit code means git failed: no answer rather than a wrong one", () => {
