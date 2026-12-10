@@ -9,17 +9,23 @@ import io.swagger.v3.oas.annotations.media.SchemaProperty;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.io.IOException;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import se.kommunfix.storage.StoredObject;
 
 /**
- * Image upload API (docs/api-images.md, Swagger UI at /swagger-ui.html). Talks only to {@link
- * ImageAnalysisService}.
+ * Image API (docs/api-images.md, Swagger UI at /swagger-ui.html): upload and analyse an image, and
+ * view a stored image. Talks only to {@link ImageAnalysisService}.
  */
 @RestController
 @RequestMapping("/api/images")
@@ -126,5 +132,64 @@ public class ImageController {
     public ImageAnalysisResponse analyze(
             @Parameter(hidden = true) @RequestPart("file") MultipartFile file) throws IOException {
         return service.analyze(file.getBytes(), file.getContentType());
+    }
+
+    /**
+     * Streams a stored JPEG from Garage through the backend, so Garage stays internal. Not
+     * protected yet (there is no login); see docs/security.md.
+     */
+    @GetMapping("/{objectKey}")
+    @Operation(
+            summary = "View a stored image",
+            description =
+                    "Streams the stored JPEG (the normalised copy, never the original upload) with"
+                            + " `Cache-Control: private`. The key is the `objectKey` from POST"
+                            + " /api/images/analyze and must be a UUID. **Not protected yet:** there"
+                            + " is no login; when login arrives this endpoint must only serve images"
+                            + " the caller may see (docs/security.md).")
+    @ApiResponse(
+            responseCode = "200",
+            description = "The stored JPEG",
+            content =
+                    @Content(
+                            mediaType = MediaType.IMAGE_JPEG_VALUE,
+                            schema = @Schema(type = "string", format = "binary")))
+    @ApiResponse(
+            responseCode = "400",
+            description = "The key is not a UUID (nothing is sent to storage)",
+            content =
+                    @Content(
+                            mediaType = PROBLEM,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "There is no image with this key",
+            content =
+                    @Content(
+                            mediaType = PROBLEM,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "502",
+            description = "The image storage (Garage) did not answer",
+            content =
+                    @Content(
+                            mediaType = PROBLEM,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    public ResponseEntity<InputStreamResource> view(
+            @Parameter(
+                            description = "The image's key from POST /api/images/analyze",
+                            schema = @Schema(type = "string", format = "uuid"))
+                    @PathVariable
+                    String objectKey) {
+        StoredObject image = service.open(objectKey);
+        ResponseEntity.BodyBuilder response =
+                ResponseEntity.ok()
+                        .contentType(MediaType.IMAGE_JPEG)
+                        .cacheControl(CacheControl.empty().cachePrivate())
+                        .header("X-Content-Type-Options", "nosniff");
+        if (image.size() >= 0) {
+            response.contentLength(image.size());
+        }
+        return response.body(new InputStreamResource(image.content()));
     }
 }

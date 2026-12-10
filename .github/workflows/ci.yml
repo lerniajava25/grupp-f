@@ -50,6 +50,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash .github/scripts/compose-check.sh
 
+      # Builds backend/Dockerfile, starts PostGIS + Garage + backend with docker compose --profile app
+      # and fails unless /api/health answers ok in time. Nothing is pushed; everything is removed.
+      - name: Docker smoke test (backend image + compose --profile app + /api/health)
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/docker-smoke.sh
+
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@v7
