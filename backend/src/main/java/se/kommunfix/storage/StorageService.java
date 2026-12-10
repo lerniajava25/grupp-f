@@ -2,15 +2,21 @@ package se.kommunfix.storage;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.Optional;
 import java.util.UUID;
+import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 
 /**
  * Stores citizen images privately in Garage (S3 API). Objects are never public: they are read
- * through short-lived presigned URLs only.
+ * through the backend ({@link #open(String)}) or short-lived presigned URLs.
  */
 public class StorageService {
 
@@ -62,6 +68,44 @@ public class StorageService {
         }
     }
 
+    /**
+     * Opens a stored object for reading, or empty if there is none with this key. The caller must
+     * close the result.
+     *
+     * @throws IllegalArgumentException if the key is not a canonical UUID (never sent to S3)
+     * @throws StorageUnavailableException if Garage cannot be reached or answers with an error
+     */
+    public Optional<StoredObject> open(String objectKey) {
+        String key = requireObjectKey(objectKey);
+        try {
+            ResponseInputStream<GetObjectResponse> object =
+                    s3.getObject(request -> request.bucket(properties.bucket()).key(key));
+            Long size = object.response().contentLength();
+            return Optional.of(new StoredObject(object, size == null ? -1 : size));
+        } catch (NoSuchKeyException e) {
+            return Optional.empty();
+        } catch (S3Exception e) {
+            if (e.statusCode() == 404) {
+                return Optional.empty();
+            }
+            throw new StorageUnavailableException(e);
+        } catch (SdkException e) {
+            throw new StorageUnavailableException(e);
+        }
+    }
+
+    /** True for a key this service could have created: a canonical (lower-case) UUID. */
+    public static boolean isObjectKey(String objectKey) {
+        if (objectKey == null || objectKey.length() != 36) {
+            return false;
+        }
+        try {
+            return UUID.fromString(objectKey).toString().equals(objectKey);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
     /** Deletes one object (idempotent). */
     public void delete(String objectKey) {
         String key = requireObjectKey(objectKey);
@@ -70,14 +114,8 @@ public class StorageService {
 
     /** Only keys this service created (canonical lower-case UUIDs) are accepted. */
     private static String requireObjectKey(String objectKey) {
-        if (objectKey != null) {
-            try {
-                if (UUID.fromString(objectKey).toString().equals(objectKey)) {
-                    return objectKey;
-                }
-            } catch (IllegalArgumentException ignored) {
-                // fall through to the clear error below
-            }
+        if (isObjectKey(objectKey)) {
+            return objectKey;
         }
         throw new IllegalArgumentException("objectKey must be a UUID created by StorageService");
     }

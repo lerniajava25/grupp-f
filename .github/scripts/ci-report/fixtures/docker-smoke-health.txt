@@ -1,0 +1,13 @@
+2026-12-10T15:02:10.0000001Z ##[group]Run bash .github/scripts/docker-smoke.sh
+2026-12-10T15:02:10.0000002Z [36;1mbash .github/scripts/docker-smoke.sh[0m
+2026-12-10T15:02:10.0000003Z shell: /usr/bin/bash -e {0}
+2026-12-10T15:02:10.0000004Z ##[endgroup]
+2026-12-10T15:02:11.0000001Z docker-smoke: building and starting the backend (docker compose --profile app up -d --build)
+2026-12-10T15:04:30.0000001Z  Container grupp-f-backend-1  Started
+2026-12-10T15:07:31.0000001Z ##[error]docker-smoke: FAILED: /api/health did not answer ok within 180 s
+2026-12-10T15:07:31.0000002Z docker-smoke: backend log: backend-1  | 2026-12-10T15:04:40.123Z ERROR 1 --- [kommunfix] [main] o.s.boot.SpringApplication : Application run failed
+2026-12-10T15:07:31.0000003Z docker-smoke: backend log: backend-1  | org.springframework.beans.factory.BeanCreationException: Error creating bean with name 'flyway'
+2026-12-10T15:07:31.0000004Z docker-smoke: backend log: backend-1  | ***************************
+2026-12-10T15:07:31.0000005Z docker-smoke: backend log: backend-1  | APPLICATION FAILED TO START
+2026-12-10T15:07:31.0000006Z docker-smoke: backend log: backend-1  | Description: Flyway failed to connect to the database
+2026-12-10T15:07:32.0000001Z ##[error]Process completed with exit code 1.
