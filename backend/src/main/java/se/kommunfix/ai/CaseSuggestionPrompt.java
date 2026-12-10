@@ -14,7 +14,9 @@ import java.util.stream.Collectors;
  */
 public final class CaseSuggestionPrompt {
 
-    private static final String RESOURCE = "/ai/case-suggestion-prompt.txt";
+    static final String RESOURCE = "/ai/case-suggestion-prompt.txt";
+
+    private static final String CATEGORIES = "{{categories}}";
 
     private CaseSuggestionPrompt() {}
 
@@ -23,22 +25,30 @@ public final class CaseSuggestionPrompt {
     }
 
     private static final class Holder {
-        static final String TEXT = load();
+        static final String TEXT = render(load(RESOURCE));
     }
 
-    private static String load() {
-        try (InputStream in = CaseSuggestionPrompt.class.getResourceAsStream(RESOURCE)) {
+    /** The template from a classpath resource, read as UTF-8. */
+    static String load(String resource) {
+        try (InputStream in = CaseSuggestionPrompt.class.getResourceAsStream(resource)) {
             if (in == null) {
-                throw new IllegalStateException("Missing prompt resource " + RESOURCE);
+                throw new IllegalStateException("Missing prompt resource " + resource);
             }
-            String categories =
-                    Arrays.stream(Category.values())
-                            .map(category -> "- " + category.displayName())
-                            .collect(Collectors.joining("\n"));
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8)
-                    .replace("{{categories}}", categories);
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /** Replaces {{categories}} with one "- name" line per {@link Category}. */
+    static String render(String template) {
+        if (!template.contains(CATEGORIES)) {
+            throw new IllegalStateException("The prompt template has no " + CATEGORIES);
+        }
+        String categories =
+                Arrays.stream(Category.values())
+                        .map(category -> "- " + category.displayName())
+                        .collect(Collectors.joining("\n"));
+        return template.replace(CATEGORIES, categories);
     }
 }

@@ -26,5 +26,8 @@ build/
 coverage/
 .npm/
 
+# Local prompt evaluation images and cases (docs/api-images.md, "Prompt evaluation")
+/prompt-eval/
+
 # Local Claude settings
 .claude/settings.local.json
