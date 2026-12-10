@@ -6,11 +6,13 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
-/** Image formats KommunFix accepts. */
+/**
+ * Image formats KommunFix accepts. HEIC/HEIF is recognised only to reject it with a helpful message
+ * ({@link #isHeic(byte[])}, {@link #isHeicContentType(String)}).
+ */
 public enum ImageType {
     JPEG("image/jpeg"),
     PNG("image/png"),
-    HEIC("image/heic"),
     WEBP("image/webp");
 
     private static final byte[] JPEG_SIGNATURE = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
@@ -50,9 +52,6 @@ public enum ImageType {
         if (ascii(bytes, 0, "RIFF") && ascii(bytes, 8, "WEBP")) {
             return Optional.of(WEBP);
         }
-        if (isHeic(bytes)) {
-            return Optional.of(HEIC);
-        }
         return Optional.empty();
     }
 
@@ -65,15 +64,26 @@ public enum ImageType {
         return switch (type) {
             case "image/jpeg", "image/jpg" -> Optional.of(JPEG);
             case "image/png" -> Optional.of(PNG);
-            case "image/heic", "image/heif" -> Optional.of(HEIC);
             case "image/webp" -> Optional.of(WEBP);
             default -> Optional.empty();
         };
     }
 
-    /** [box size]"ftyp"[major brand][minor version][compatible brands...] */
-    private static boolean isHeic(byte[] bytes) {
-        if (bytes.length < 12 || !ascii(bytes, 4, "ftyp")) {
+    /** True for a declared HEIC/HEIF MIME type (parameters and case ignored). */
+    public static boolean isHeicContentType(String contentType) {
+        if (contentType == null) {
+            return false;
+        }
+        String type = contentType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
+        return type.equals("image/heic") || type.equals("image/heif");
+    }
+
+    /**
+     * True if the content is a HEIC image (HEVC-coded HEIF), by its ISO-BMFF file type box: [box
+     * size]"ftyp"[major brand][minor version][compatible brands...].
+     */
+    public static boolean isHeic(byte[] bytes) {
+        if (bytes == null || bytes.length < 12 || !ascii(bytes, 4, "ftyp")) {
             return false;
         }
         String major = brandAt(bytes, 8);

@@ -56,19 +56,31 @@ class ImageValidatorTest {
     // ---------------------------------------------------------------- accepted
 
     @Test
-    void acceptsJpegPngHeicAndWebpBySignature() {
+    void acceptsJpegPngAndWebpBySignature() {
         assertThat(validator.validate(jpeg(), "image/jpeg")).isEqualTo(ImageType.JPEG);
         assertThat(validator.validate(png(), "image/png")).isEqualTo(ImageType.PNG);
-        assertThat(validator.validate(heic(), "image/heic")).isEqualTo(ImageType.HEIC);
         assertThat(validator.validate(webp(), "image/webp")).isEqualTo(ImageType.WEBP);
     }
 
+    static final String HEIC_DETAIL =
+            "HEIC stöds inte. Spara bilden som JPEG (mobilens webbläsare gör det oftast"
+                    + " automatiskt).";
+
+    private void assertHeicRejected(byte[] bytes, String declared) {
+        assertThatThrownBy(() -> validator.validate(bytes, declared))
+                .isInstanceOf(InvalidImageException.class)
+                .hasMessage(HEIC_DETAIL)
+                .extracting(e -> ((InvalidImageException) e).reason())
+                .isEqualTo(InvalidImageException.Reason.UNSUPPORTED_TYPE);
+    }
+
     @Test
-    void acceptsGenericHeifContainerThatDeclaresHeicCompatibility() {
-        assertThat(validator.validate(ftyp("mif1", "mif1", "heic"), "image/heif"))
-                .isEqualTo(ImageType.HEIC);
-        assertThat(validator.validate(ftyp("heix", "mif1"), "image/heic"))
-                .isEqualTo(ImageType.HEIC);
+    void rejectsHeicAndHeifWithASwedishHint() {
+        assertHeicRejected(heic(), "image/heic");
+        assertHeicRejected(ftyp("mif1", "mif1", "heic"), "image/heif");
+        assertHeicRejected(ftyp("heix", "mif1"), "image/heic");
+        assertHeicRejected(heic(), "image/jpeg");
+        assertHeicRejected(jpeg(), "image/heic");
     }
 
     @Test

@@ -134,9 +134,8 @@ Try the image analysis locally, without a frontend. You need Docker and JDK 25 (
 3. **Start the backend:** in IntelliJ, pick the **Backend** run configuration and press Run. It
    loads `.env` itself. Or run everything in Docker instead:
    `docker compose --profile app up -d --build`. The startup log says which AI is active:
-   `AI analysis: Gemini (model …)` or `AI analysis: FAKE analyzer …`, and whether HEIC (iPhone)
-   photos can be decoded: `AI image copy: … HEIC: yes (libheif)`. For HEIC outside Docker, install
-   libheif once, see [HEIC support](#heic-support-iphone-photos).
+   `AI analysis: Gemini (model …, fallback …)` or `AI analysis: FAKE analyzer …`. Images can be
+   JPEG, PNG or WebP; HEIC is rejected, see [Image formats](#image-formats-no-heic).
 4. **Open Swagger UI** at <http://localhost:8080/swagger-ui.html> → **POST /api/images/analyze** →
    **Try it out** → choose an image → **Execute**. The response shows the metadata (GPS, time) and
    the AI `suggestion`.
@@ -158,16 +157,19 @@ curl -sS -X POST http://localhost:8080/api/images/analyze \
   IntelliJ.
 - *Upload fails with a storage error:* check `docker compose logs garage-init` (it should end with
   `Done.`).
-- *`suggestion` is `null`:* Gemini failed, timed out or the free quota is used up (HTTP 429), or the
-  image could not be decoded (e.g. HEIC without libheif). The backend log says why: for Gemini the
-  root cause, the HTTP status and Google's error code and message.
+- *`suggestion` is `null`:* Gemini failed, timed out or the free quota is used up (HTTP 429), also
+  after two retries and the fallback model. The backend log says why: for Gemini the root cause,
+  the HTTP status and Google's error code and message.
+- *400 "HEIC stöds inte":* save the photo as JPEG first, see [Image formats](#image-formats-no-heic).
 - *Start over:* `docker compose down -v` wipes all local data. The next `up` sets everything up again.
 
 ## Quick start
 
 **Prerequisites:** IntelliJ IDEA (Community or Ultimate), JDK 25, Docker with Docker Compose v2.
 The build checks this: on an older JDK it stops immediately with "Java 25 krävs, du har …".
-Maven comes via the wrapper (`./mvnw`), so there is nothing else to install.
+Maven comes via the wrapper (`./mvnw`), so there is nothing else to install. For the frontend you
+need Node.js in the version from `frontend/.nvmrc` (the current LTS; `nvm use` in `frontend/`), the
+same version CI uses.
 
 ### Open in IntelliJ
 
@@ -202,7 +204,7 @@ docker compose --profile app up -d --build
 
 The IntelliJ **Backend** run configuration loads `.env` from the repository root
 (`-Dspring.config.import=optional:file:../.env[.properties]`), including `GOOGLE_API_KEY` and
-`GEMINI_MODEL`. Environment variables still win over `.env`. Values in `.env` must not be quoted.
+`GEMINI_MODEL`/`GEMINI_FALLBACK_MODEL`. Environment variables still win over `.env`. Values in `.env` must not be quoted.
 
 Stop services with `docker compose down` (add `-v` to wipe all local data).
 
@@ -218,23 +220,28 @@ development. CI never calls Gemini.
 2. Accept the terms and create an API key (AI Studio creates a Google Cloud project for you; no
    billing account is needed for the free tier).
 3. Put it in your local `.env` (git-ignored) or your run configuration's environment:
-   `GOOGLE_API_KEY=...`. Optionally set `GEMINI_MODEL` (default `gemini-3.8-flash`).
+   `GOOGLE_API_KEY=...`. Optionally set `GEMINI_MODEL` (default `gemini-3.8-flash`) and
+   `GEMINI_FALLBACK_MODEL` (default `gemini-2.5-flash`).
 4. Never commit the key or paste it into issues, PRs or chats. If it leaks: delete it in AI Studio
    and create a new one.
 
 Free-tier limits are per Google project and can change; check yours at
-<https://aistudio.google.com/rate-limit>. When the quota is used up (HTTP 429), after a timeout
-(20 s) or on any other error, the API still answers `200` with `"suggestion": null`.
+<https://aistudio.google.com/rate-limit>. When Gemini is overloaded (HTTP 503), the quota is used
+up (HTTP 429) or a call times out (20 s), the backend retries twice (after 1 s, then 2 s) and then
+asks `GEMINI_FALLBACK_MODEL` once; the log says which model answered. If that fails too, or on any
+other error, the API still answers `200` with `"suggestion": null`.
 
 **GDPR – read before you send any image:**
 
 - **On the free tier Google may use prompts and images to improve its products** (Google's
   pricing page: "Used to improve our products: Yes" for the free tier, "No" for paid). Use **only
   test images without people, faces or licence plates**, and never real citizens' images.
-- **Only an "AI copy" is sent, never the original:** the image is decoded, turned upright,
-  downscaled to at most 1600 px and re-encoded as JPEG, so only pixels and the prompt leave the
-  backend. **EXIF and GPS are never sent** (the copy has no metadata, and it is checked by the
-  metadata stripper before sending). The original stays untouched in Garage.
+- **Originals are never stored** (data minimisation): EXIF/GPS is read from the upload first
+  (returned to the uploader only), then the image is turned upright, downscaled to at most 2560 px
+  and re-encoded as JPEG without any metadata. Only that JPEG is stored in Garage.
+- **Only an "AI copy" is sent:** a JPEG of at most 1600 px made from the stored JPEG, so only
+  pixels and the prompt leave the backend. **EXIF and GPS are never sent** (the copy has no
+  metadata, and it is checked by the metadata stripper before sending).
 - **Licence plates are redacted in text**: Swedish plate numbers in the AI's answer become
   `[registreringsnummer]`, and the prompt tells the model never to describe people or plates.
 - **Images are stored privately** in Garage (no public access, short-lived presigned URLs only).
@@ -242,24 +249,15 @@ Free-tier limits are per Google project and can change; check yours at
   data processing agreement) **or another provider**. The provider sits behind the `ImageAnalyzer`
   interface in `se.kommunfix.ai`, so it can be replaced without touching other packages.
 
-### HEIC support (iPhone photos)
+### Image formats (no HEIC)
 
-The AI copy decodes JPEG, PNG and WebP in pure Java. **HEIC** (the iPhone default) needs the
-native library **libheif**, used through Java's FFM API (NightMonkeys `imageio-heif`). The backend
-Docker image and CI already include it. To get HEIC suggestions when you run the backend from
-IntelliJ or `./mvnw`, install it once:
-
-```bash
-brew install libheif                                   # macOS (Homebrew)
-sudo apt install libheif-dev libheif-plugin-libde265   # Ubuntu / Debian / WSL
-```
-
-That's all: the **Backend** run configuration, `spring-boot:run` and the tests already pass
-`--enable-native-access=ALL-UNNAMED` and a `java.library.path` covering Homebrew and Debian/Ubuntu.
-On Windows, run the backend in Docker (`docker compose --profile app up -d --build`). Without
-libheif everything else works; HEIC images are still stored, but get `"suggestion": null`, and the
-startup log says `HEIC: NO, libheif not found`. `./mvnw verify` needs libheif, because a test
-decodes a real HEIC photo.
+The backend accepts **JPEG, PNG and WebP** (at most 10 MB), all decoded in pure Java, so nothing
+native needs to be installed. **HEIC/HEIF** (the iPhone camera's default) is rejected with `400`,
+`reason: UNSUPPORTED_TYPE` and the detail *"HEIC stöds inte. Spara bilden som JPEG (mobilens
+webbläsare gör det oftast automatiskt)."* Uploading from the phone's browser usually works anyway:
+iOS converts HEIC photos to JPEG when a web page asks for an image. For curl or Swagger, convert
+the file first, e.g. `sips -s format jpeg photo.heic --out photo.jpg` (macOS) or
+`magick photo.heic photo.jpg`.
 
 ### From the command line
 
@@ -268,7 +266,7 @@ Run from the repository root:
 ```bash
 ./mvnw verify                          # build, tests + all quality gates (same as CI)
 ./mvnw spotless:apply                  # fix formatting
-./mvnw -pl backend spring-boot:run     # run the backend (loads .env, HEIC via libheif)
+./mvnw -pl backend spring-boot:run     # run the backend (loads .env)
 curl http://localhost:8080/api/health  # → {"status":"ok"}
 ```
 
@@ -302,7 +300,8 @@ pom.xml             Root Maven parent + aggregator (modules: backend); enforces 
 mvnw, .mvn/         Maven wrapper, run from the repo root
 .run/               Shared IntelliJ run configurations (Backend, All tests)
 backend/            Spring Boot 4 (Java 25), package se.kommunfix
-frontend/           React + Vite + TypeScript (npm ci, npm run lint, npm test, npm run build)
+frontend/           React + Vite + TypeScript (npm ci, npm run lint, npm test, npm run build);
+                    Node version in frontend/.nvmrc (current LTS, also used by CI)
 infra/garage/       Garage config + bucket setup guide
 docker-compose.yml  PostGIS + Garage (+ garage-init, optional backend) for local development
 scripts/init-env.sh Creates .env with random secrets

@@ -46,7 +46,11 @@ class AiConfiguration {
     ImageAnalyzer geminiImageAnalyzer(
             ChatModel geminiChatModel, MetadataStripper stripper, AiProperties properties) {
         return new GeminiImageAnalyzer(
-                geminiChatModel, stripper, properties.geminiModel(), properties.timeout());
+                geminiChatModel,
+                stripper,
+                properties.geminiModel(),
+                properties.timeout(),
+                GeminiRetry.of(properties));
     }
 
     @Bean
@@ -75,21 +79,27 @@ class AiConfiguration {
     }
 
     static String describeImageSupport() {
-        boolean heic = AiImageConverter.canDecode("image/heic");
-        return "AI image copy: decodes JPEG, PNG, WebP; HEIC: "
-                + (heic
-                        ? "yes (libheif)"
-                        : "NO, libheif not found: HEIC images get suggestion null (README: HEIC"
-                                + " support)");
+        return "AI image copy: decodes JPEG, PNG, WebP (HEIC uploads are rejected); made from the"
+                + " stored JPEG (max "
+                + se.kommunfix.imaging.JpegNormalizer.STORED_MAX_SIDE
+                + " px), sent at max "
+                + AiImageConverter.MAX_SIDE
+                + " px";
     }
 
     static String describe(ImageAnalyzer analyzer, AiProperties properties) {
-        if (analyzer instanceof GeminiImageAnalyzer) {
+        if (analyzer instanceof GeminiImageAnalyzer gemini) {
+            GeminiRetry retry = gemini.retry();
+            String fallback = retry.fallbackFor(gemini.model());
             return "AI analysis: Gemini (model "
                     + properties.geminiModel()
                     + ", timeout "
                     + properties.timeout().toSeconds()
-                    + " s). GOOGLE_API_KEY is set; images are sent to Google without metadata.";
+                    + " s, "
+                    + retry.maxRetries()
+                    + " retries on 503/429/timeout, fallback "
+                    + (fallback == null ? "none" : fallback)
+                    + "). GOOGLE_API_KEY is set; images are sent to Google without metadata.";
         }
         if (analyzer instanceof FakeImageAnalyzer) {
             return "AI analysis: FAKE analyzer (GOOGLE_API_KEY is not set). Every image gets the same"

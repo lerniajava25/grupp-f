@@ -32,8 +32,8 @@ public class StorageService {
      * data (GDPR). Objects are identified only by their UUID key.
      *
      * @param contentType the declared MIME type; must match the detected format
-     * @throws InvalidImageException if the file is empty, larger than 10 MB, not JPEG/PNG/HEIC/WebP
-     *     by its signature, or its content does not match the declared type
+     * @throws InvalidImageException if the file is empty, larger than 10 MB, not JPEG/PNG/WebP
+     *     (HEIC is rejected) by its signature, or its content does not match the declared type
      */
     public StoredImage store(byte[] bytes, String contentType) {
         ImageType type = validator.validate(bytes, contentType);

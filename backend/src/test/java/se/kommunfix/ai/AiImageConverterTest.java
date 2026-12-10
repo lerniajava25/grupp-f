@@ -14,10 +14,11 @@ import java.io.UncheckedIOException;
 import java.util.Arrays;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
+import se.kommunfix.imaging.JpegNormalizerTest;
 
 /**
- * The AI copy: decoded (JPEG, PNG, WebP, HEIC), turned upright, at most 1600 px, JPEG, and without
- * any metadata. Fixtures: src/test/resources/ai-image (README.md); each shows a red block in the
+ * The AI copy: decoded (JPEG, PNG, WebP), turned upright, at most 1600 px, JPEG, and without any
+ * metadata. Fixtures: src/test/resources/ai-image (README.md); each shows a red block in the
  * top-left corner when displayed correctly.
  */
 class AiImageConverterTest {
@@ -117,17 +118,6 @@ class AiImageConverterTest {
     }
 
     @Test
-    void convertsAnIphoneStyleHeicUprightWithoutRotatingItTwice() throws Exception {
-        AiImage copy = convert("/ai-image/heic-rotated.heic", "image/heic");
-
-        BufferedImage image = decode(copy.jpeg());
-        assertThat(image.getWidth()).isEqualTo(100);
-        assertThat(image.getHeight()).isEqualTo(200);
-        assertUpright(image);
-        assertJpegWithoutMetadata(copy.jpeg());
-    }
-
-    @Test
     void convertsPngToJpeg() throws Exception {
         AiImage copy = convert("/metadata/png-without-exif.png", "image/png");
 
@@ -137,10 +127,7 @@ class AiImageConverterTest {
 
     @Test
     void anImageThatCannotBeDecodedGivesNoCopy() {
-        byte[] heic = fixture("/ai-image/heic-rotated.heic");
-        byte[] truncated = Arrays.copyOf(heic, heic.length / 3);
-
-        assertThat(converter.convert(truncated, "image/heic")).isEmpty();
+        assertThat(converter.convert(JpegNormalizerTest.brokenJpeg(), "image/jpeg")).isEmpty();
         assertThat(converter.convert(new byte[] {1, 2, 3}, "image/jpeg")).isEmpty();
         assertThat(converter.convert(new byte[0], "image/png")).isEmpty();
         assertThat(converter.convert(null, "image/png")).isEmpty();
@@ -150,10 +137,10 @@ class AiImageConverterTest {
     }
 
     @Test
-    void theHeicDecoderIsAvailable() {
-        assertThat(AiImageConverter.canDecode("image/heic"))
-                .as("libheif must be installed (README: HEIC support)")
-                .isTrue();
+    void theWebpDecoderIsAvailableAndHeicIsNotSupported() {
         assertThat(AiImageConverter.canDecode("image/webp")).isTrue();
+        assertThat(AiImageConverter.canDecode("image/heic")).isFalse();
+        assertThat(converter.convert(fixture("/metadata/heic-with-gps.heic"), "image/heic"))
+                .isEmpty();
     }
 }
