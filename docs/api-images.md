@@ -168,6 +168,60 @@ curl -sS -X POST http://localhost:8080/api/images/analyze \
 The backend needs the storage settings from `.env` (`S3_*`, see `infra/garage/README.md`).
 `GOOGLE_API_KEY` is optional (without it the placeholder suggestion is returned).
 
+### The prompt
+
+The instruction is `backend/src/main/resources/ai/case-suggestion-prompt.txt` (Swedish). Besides
+the format rules (JSON only, title at most 60 and description at most 400 characters, no people or
+licence plates), it asks the model to pick **the single most serious defect**:
+
+- **Safety risks first:** holes, cracks, potholes, trip hazards, broken paving, missing covers.
+- **Cosmetic wear** (faded markings, dirt) only when there is no safety risk.
+- The **title names that defect**; the **description** says where in the image it is and mentions
+  other issues only briefly at the end.
+
+### Prompt evaluation (opt-in)
+
+`se.kommunfix.ai.PromptEvaluation` runs your own test images through the real pipeline (stored
+JPEG → AI copy → Gemini with retries and the fallback model) and prints a short report. Like the
+smoke test it **never runs in CI or in `./mvnw verify`** (the name does not match `*Test`, and it
+needs `GOOGLE_API_KEY`).
+
+1. Put test images (JPEG, PNG or WebP, **no people, faces or licence plates**) in `prompt-eval/` in
+   the repository root. The folder is git-ignored: never commit the images. Another folder:
+   `PROMPT_EVAL_DIR=/path/to/folder`.
+2. Describe each image in `prompt-eval/cases.yaml`:
+
+   ```yaml
+   cases:
+     - image: pothole.jpg              # relative to the folder
+       focus: [potthål, hål, grop]     # the title should name one of these (case-insensitive)
+       category: Gator och vägar       # optional: shown when the answer differs
+     - image: kerb/crack.png
+       focus: spricka
+   ```
+
+3. Run it:
+
+   ```bash
+   GOOGLE_API_KEY=... ./mvnw -pl backend test \
+     -Dtest=PromptEvaluation -Dsurefire.failIfNoSpecifiedTests=false
+   ```
+
+The report has one line per image, then a summary:
+
+```
+pothole.jpg | Potthål i körbanan | Gator och vägar | focus: yes
+kerb/crack.png | Blekta vägmarkeringar | Gator och vägar | focus: no
+dark.jpg | no suggestion (see the log) | focus: no
+
+Focus matched: 1 of 3
+```
+
+"focus: yes" means the suggested **title** contains one of the focus words; the description does
+not count, because the title should name the most serious defect. The YAML is read as plain data
+(no Java types), and images outside the folder are rejected. Every image costs one or more Gemini
+calls from your free quota.
+
 ### Manual Gemini smoke test
 
 The automated tests never call Gemini: they use a mocked `ChatModel` and a local HTTP stub of the
