@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Synthetic fixtures for se.kommunfix.ai.AiImageConverterTest. No real photos, no personal data:
+"""Synthetic fixtures for se.kommunfix.imaging.JpegNormalizerTest and se.kommunfix.ai.AiImageConverterTest. No real photos, no personal data:
 the GPS position is a public square (Gustaf Adolfs torg, Gothenburg). Every image is blue with a
 red block in its top-left corner as DISPLAYED, so a test can check orientation by pixel colour.
 
-Needs ImageMagick (magick), libheif (heif-enc, heif-info) and libwebp (cwebp):
-  brew install imagemagick libheif webp      (macOS)
+Needs ImageMagick (magick) and libwebp (cwebp):
+  brew install imagemagick webp      (macOS)
 Run: python3 make_fixtures.py
 """
 import os
@@ -48,10 +48,6 @@ def main():
     src = open("webp-src.jpg", "rb").read()
     open("webp-src-exif.jpg", "wb").write(with_app1(src, exif_segment(1, TAKEN, GPS)))
     run("cwebp", "-quiet", "-q", "80", "-metadata", "exif", "webp-src-exif.jpg", "-o", "webp-with-gps.webp")
-
-    # HEIC like an iPhone: heif-enc turns the EXIF orientation into an HEIF rotation (irot) and
-    # keeps the EXIF block (with GPS). Displayed it is 100x200 with the red block top-left.
-    run("heif-enc", "-q", "80", "jpeg-rotated-6.jpg", "-o", "heic-rotated.heic")
 
     for tmp in ("stored.jpg", "large.jpg", "webp-src.jpg", "webp-src-exif.jpg"):
         os.remove(tmp)

@@ -7,7 +7,7 @@ import java.util.Set;
 
 /**
  * Removes metadata before an image is sent to an AI provider: GPS position and other EXIF data are
- * personal data and must never leave the backend. Supports JPEG and PNG; any other format (HEIC,
+ * personal data and must never leave the backend. Supports JPEG and PNG; any other format (e.g.
  * WebP) or a structure it cannot parse gives an empty result, so nothing is sent.
  */
 public final class MetadataStripper {

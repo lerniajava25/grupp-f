@@ -10,7 +10,9 @@ public class InvalidImageException extends RuntimeException {
         EMPTY,
         TOO_LARGE,
         UNSUPPORTED_TYPE,
-        CONTENT_MISMATCH
+        CONTENT_MISMATCH,
+        /** Right signature, but the image cannot be decoded (e.g. a truncated file). */
+        UNREADABLE
     }
 
     private final Reason reason;

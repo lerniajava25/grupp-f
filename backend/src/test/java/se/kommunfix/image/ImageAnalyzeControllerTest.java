@@ -1,5 +1,6 @@
 package se.kommunfix.image;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.closeTo;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasKey;
@@ -18,14 +19,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.drew.imaging.ImageMetadataReader;
+import com.drew.metadata.Metadata;
+import com.drew.metadata.exif.ExifIFD0Directory;
+import com.drew.metadata.exif.GpsDirectory;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.function.Consumer;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -38,6 +46,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import se.kommunfix.imaging.JpegNormalizerTest;
 import se.kommunfix.metadata.MetadataService;
 import se.kommunfix.storage.StorageProperties;
 import se.kommunfix.storage.StorageService;
@@ -132,8 +141,12 @@ class ImageAnalyzeControllerTest {
     }
 
     @SuppressWarnings("unchecked")
-    private void verifyStoredOnce() {
-        verify(s3, times(1)).putObject(any(Consumer.class), any(RequestBody.class));
+    private byte[] verifyStoredOnce() throws IOException {
+        ArgumentCaptor<RequestBody> body = ArgumentCaptor.forClass(RequestBody.class);
+        verify(s3, times(1)).putObject(any(Consumer.class), body.capture());
+        try (InputStream in = body.getValue().contentStreamProvider().newStream()) {
+            return in.readAllBytes();
+        }
     }
 
     // ---------------------------------------------------------------- success
@@ -142,26 +155,26 @@ class ImageAnalyzeControllerTest {
     void analysesAJpegWithGps() throws Exception {
         byte[] jpeg = fixture("/metadata/jpeg-with-gps.jpg");
 
-        upload("file", "IMG_0001.jpg", "image/jpeg", jpeg)
-                .andExpect(status().isOk())
+        ResultActions result = upload("file", "IMG_0001.jpg", "image/jpeg", jpeg);
+        byte[] stored = verifyStoredOnce();
+        result.andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.objectKey").value(matchesPattern(UUID_PATTERN)))
                 .andExpect(jsonPath("$.contentType").value("image/jpeg"))
-                .andExpect(jsonPath("$.size").value(jpeg.length))
+                .andExpect(jsonPath("$.size").value(stored.length))
                 .andExpect(jsonPath("$.latitude").value(closeTo(57.7066, 1e-6)))
                 .andExpect(jsonPath("$.longitude").value(closeTo(11.9668, 1e-6)))
                 .andExpect(jsonPath("$.capturedAt").value("2026-11-20T14:30:15"))
                 .andExpect(jsonPath("$.orientation").value(6))
                 .andExpect(jsonPath("$", hasKey("suggestion")))
                 .andExpect(jsonPath("$.suggestion").value(nullValue()));
-        verifyStoredOnce();
     }
 
     @Test
     void missingMetadataIsNullNotAbsent() throws Exception {
         upload("file", "x.png", "image/png", fixture("/metadata/png-without-exif.png"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.contentType").value("image/png"))
+                .andExpect(jsonPath("$.contentType").value("image/jpeg"))
                 .andExpect(jsonPath("$", hasKey("latitude")))
                 .andExpect(jsonPath("$.latitude").value(nullValue()))
                 .andExpect(jsonPath("$.longitude").value(nullValue()))
@@ -171,7 +184,57 @@ class ImageAnalyzeControllerTest {
         verifyStoredOnce();
     }
 
+    @Test
+    void onlyAJpegWithoutExifOrGpsIsStoredNeverTheOriginal() throws Exception {
+        byte[] original = fixture("/metadata/jpeg-with-gps.jpg");
+
+        upload("file", "IMG_0001.jpg", "image/jpeg", original).andExpect(status().isOk());
+
+        byte[] stored = verifyStoredOnce();
+        assertThat(stored).isNotEqualTo(original);
+        Metadata metadata = ImageMetadataReader.readMetadata(new ByteArrayInputStream(stored));
+        assertThat(metadata.getFirstDirectoryOfType(GpsDirectory.class)).isNull();
+        assertThat(metadata.getFirstDirectoryOfType(ExifIFD0Directory.class)).isNull();
+    }
+
+    @Test
+    void aPngIsStoredAsJpeg() throws Exception {
+        upload("file", "x.png", "image/png", fixture("/metadata/png-without-exif.png"))
+                .andExpect(status().isOk());
+
+        byte[] stored = verifyStoredOnce();
+        assertThat(Arrays.copyOf(stored, 3)).containsExactly(0xFF, 0xD8, 0xFF);
+        assertThat(ImageIO.read(new ByteArrayInputStream(stored)).getWidth()).isEqualTo(16);
+    }
+
     // ---------------------------------------------------------------- 400
+
+    @Test
+    void heicIs400WithASwedishHintAndIsNeverStored() throws Exception {
+        ResultActions result =
+                upload(
+                        "file",
+                        "IMG_0001.HEIC",
+                        "image/heic",
+                        fixture("/metadata/heic-with-gps.heic"));
+        problem(result, 400, "Ogiltig bild");
+        result.andExpect(jsonPath("$.reason").value("UNSUPPORTED_TYPE"))
+                .andExpect(
+                        jsonPath("$.detail")
+                                .value(
+                                        "HEIC stöds inte. Spara bilden som JPEG (mobilens"
+                                                + " webbläsare gör det oftast automatiskt)."));
+        verifyNoInteractions(s3);
+    }
+
+    @Test
+    void anImageThatCannotBeDecodedIs400AndIsNeverStored() throws Exception {
+        ResultActions result =
+                upload("file", "x.jpg", "image/jpeg", JpegNormalizerTest.brokenJpeg());
+        problem(result, 400, "Ogiltig bild");
+        result.andExpect(jsonPath("$.reason").value("UNREADABLE"));
+        verifyNoInteractions(s3);
+    }
 
     @Test
     void missingFilePartIs400() throws Exception {

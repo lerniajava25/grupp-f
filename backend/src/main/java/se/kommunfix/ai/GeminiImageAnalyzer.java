@@ -28,9 +28,12 @@ import org.springframework.util.MimeTypeUtils;
  * with the shared prompt; the answer goes through {@link SuggestionParser}. Never throws: a
  * timeout, a 429/quota answer or any other error gives an empty result.
  *
- * <p>Logging: the call duration and the number of bytes sent; on failure the root cause class, the
- * HTTP status and Google's error code and message (anything that looks like an API key is masked).
- * Never the image, the answer or the key.
+ * <p>Resilience ({@link GeminiRetry}): a 503, 429 or timeout is retried with a growing backoff,
+ * then the fallback model gets one try. Other errors are not retried.
+ *
+ * <p>Logging: the call duration, the number of bytes sent and which model answered; on failure the
+ * root cause class, the HTTP status and Google's error code and message (anything that looks like
+ * an API key is masked). Never the image, the answer or the key.
  */
 public final class GeminiImageAnalyzer implements ImageAnalyzer, AutoCloseable {
 
@@ -45,15 +48,36 @@ public final class GeminiImageAnalyzer implements ImageAnalyzer, AutoCloseable {
     private final MetadataStripper stripper;
     private final String model;
     private final Duration timeout;
+    private final GeminiRetry retry;
     private final SuggestionParser parser = new SuggestionParser();
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
+    /** A single attempt on {@code model}: no retries, no fallback model. */
     public GeminiImageAnalyzer(
             ChatModel chatModel, MetadataStripper stripper, String model, Duration timeout) {
+        this(chatModel, stripper, model, timeout, GeminiRetry.NONE);
+    }
+
+    public GeminiImageAnalyzer(
+            ChatModel chatModel,
+            MetadataStripper stripper,
+            String model,
+            Duration timeout,
+            GeminiRetry retry) {
         this.chatModel = chatModel;
         this.stripper = stripper;
         this.model = model;
         this.timeout = timeout;
+        this.retry = retry;
+    }
+
+    /** The configured model, asked first. */
+    public String model() {
+        return model;
+    }
+
+    public GeminiRetry retry() {
+        return retry;
     }
 
     /** Request options: the configured model, answer as JSON. */
@@ -74,38 +98,103 @@ public final class GeminiImageAnalyzer implements ImageAnalyzer, AutoCloseable {
         if (Thread.currentThread().isInterrupted()) {
             // Checked up front: Future.get() returns an already finished result without looking at
             // the interrupt flag, so an interrupted caller would otherwise sometimes get an answer.
-            return failed(new InterruptedException(), null, start);
+            return failed(new InterruptedException(), start);
         }
-        Prompt prompt = prompt(stripped.get(), contentType);
-        Future<ChatResponse> call = null;
-        try {
-            call = executor.submit(() -> chatModel.call(prompt));
-            ChatResponse response = call.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
-            LOG.info(
-                    "Gemini answered in {} ms (sent {} bytes)",
-                    millisSince(start),
-                    stripped.get().length);
-            return answerOf(response).flatMap(parser::parse);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return failed(e, call, start);
-        } catch (TimeoutException e) {
-            return failed(e, call, start);
-        } catch (ExecutionException e) {
-            return failed(e.getCause() == null ? e : e.getCause(), call, start);
-        } catch (RuntimeException e) {
-            return failed(e, call, start);
+        String current = model;
+        int attempt = 1;
+        while (true) {
+            Attempt result = call(current, stripped.get(), contentType);
+            if (result.error == null) {
+                LOG.info(
+                        "Gemini answered in {} ms (sent {} bytes), model {}, attempt {}",
+                        millisSince(start),
+                        stripped.get().length,
+                        current,
+                        attempt);
+                return answerOf(result.response).flatMap(parser::parse);
+            }
+            Throwable error = result.error;
+            if (error instanceof InterruptedException || !GeminiRetry.isRetryable(error)) {
+                return failed(error, start);
+            }
+            String fallback = retry.fallbackFor(current);
+            if (current.equals(model) && attempt <= retry.maxRetries()) {
+                Duration delay = retry.delayBeforeRetry(attempt);
+                LOG.warn(
+                        "Gemini {} attempt {} failed: {}; retrying in {} ms",
+                        current,
+                        attempt,
+                        describe(error),
+                        delay.toMillis());
+                if (!sleep(delay)) {
+                    return failed(new InterruptedException(), start);
+                }
+                attempt++;
+            } else if (current.equals(model) && fallback != null) {
+                LOG.warn(
+                        "Gemini {} attempt {} failed: {}; trying the fallback model {}",
+                        current,
+                        attempt,
+                        describe(error),
+                        fallback);
+                current = fallback;
+                attempt = 1;
+            } else {
+                return failed(error, start);
+            }
         }
     }
 
-    private Prompt prompt(byte[] image, String contentType) {
+    /** One call: the response (may be null) if {@code error} is null, else the error. */
+    private record Attempt(ChatResponse response, Throwable error) {}
+
+    private Attempt call(String callModel, byte[] image, String contentType) {
+        if (Thread.currentThread().isInterrupted()) {
+            return new Attempt(null, new InterruptedException());
+        }
+        Prompt prompt = prompt(image, contentType, callModel);
+        Future<ChatResponse> call = null;
+        try {
+            call = executor.submit(() -> chatModel.call(prompt));
+            return new Attempt(call.get(timeout.toMillis(), TimeUnit.MILLISECONDS), null);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return cancelled(call, e);
+        } catch (TimeoutException e) {
+            return cancelled(call, e);
+        } catch (ExecutionException e) {
+            return cancelled(call, e.getCause() == null ? e : e.getCause());
+        } catch (RuntimeException e) {
+            return cancelled(call, e);
+        }
+    }
+
+    private static Attempt cancelled(Future<?> call, Throwable error) {
+        if (call != null) {
+            call.cancel(true);
+        }
+        return new Attempt(null, error);
+    }
+
+    /** False if interrupted while waiting (the interrupt flag is kept). */
+    private static boolean sleep(Duration delay) {
+        try {
+            Thread.sleep(delay);
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    private Prompt prompt(byte[] image, String contentType, String callModel) {
         Media media =
                 new Media(
                         MimeTypeUtils.parseMimeType(contentType.split(";", 2)[0].trim()),
                         new ByteArrayResource(image));
         UserMessage message =
                 UserMessage.builder().text(CaseSuggestionPrompt.text()).media(media).build();
-        return new Prompt(message, options(model));
+        return new Prompt(message, options(callModel));
     }
 
     private static Optional<String> answerOf(ChatResponse response) {
@@ -119,10 +208,7 @@ public final class GeminiImageAnalyzer implements ImageAnalyzer, AutoCloseable {
         return Optional.ofNullable(generation.getOutput().getText());
     }
 
-    private static Optional<CaseSuggestion> failed(Throwable error, Future<?> call, long start) {
-        if (call != null) {
-            call.cancel(true);
-        }
+    private static Optional<CaseSuggestion> failed(Throwable error, long start) {
         LOG.warn(
                 "Gemini analysis failed after {} ms: {}; continuing without a suggestion",
                 millisSince(start),

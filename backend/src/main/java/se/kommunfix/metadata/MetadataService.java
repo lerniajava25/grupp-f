@@ -16,7 +16,8 @@ import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
 
 /**
- * Reads EXIF/GPS metadata from uploaded images (JPEG, PNG, HEIC, WebP) with metadata-extractor.
+ * Reads EXIF/GPS metadata from uploaded images (JPEG, PNG, WebP; HEIC can be read too, but HEIC
+ * uploads are rejected) with metadata-extractor.
  *
  * <p>Missing or broken metadata never throws: the affected values are simply empty. Nothing is
  * logged, because GPS position and capture time are personal data (GDPR).

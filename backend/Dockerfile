@@ -13,18 +13,8 @@ RUN ./mvnw -B -q -pl backend package -DskipTests \
     && cp backend/target/kommunfix-backend-*.jar /app.jar
 
 FROM eclipse-temurin:25-jre
-# HEIC (iPhone) decoding for the AI copy: libheif + its HEVC decoder plugin (Ubuntu packages).
-# Java's System.loadLibrary("heif") looks for libheif.so, which only the -dev package ships: link
-# it to the runtime library instead.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libheif1 libheif-plugin-libde265 \
-    && rm -rf /var/lib/apt/lists/* \
-    && lib="$(find /usr/lib -name 'libheif.so.1' | head -n 1)" \
-    && ln -s "$lib" "$(dirname "$lib")/libheif.so" \
-    && useradd --system --uid 10001 kommunfix
+RUN useradd --system --uid 10001 kommunfix
 USER kommunfix
 COPY --from=build /app.jar /app/app.jar
 EXPOSE 8080
-ENTRYPOINT ["java", "--enable-native-access=ALL-UNNAMED", \
-    "-Djava.library.path=/usr/lib/x86_64-linux-gnu:/usr/lib/aarch64-linux-gnu:/usr/lib", \
-    "-jar", "/app/app.jar"]
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

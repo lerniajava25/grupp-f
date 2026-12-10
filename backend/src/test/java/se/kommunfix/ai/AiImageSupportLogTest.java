@@ -10,13 +10,12 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
-/** Startup says whether HEIC can be decoded, and the run configurations make it possible. */
+/**
+ * HEIC is not supported (JPEG, PNG and WebP only), so nothing needs the native libheif: no JVM
+ * flags in the run configuration, Docker image, Maven build or CI.
+ */
 @ExtendWith(OutputCaptureExtension.class)
 class AiImageSupportLogTest {
-
-    static final String NATIVE_OPTIONS =
-            "--enable-native-access=ALL-UNNAMED -Djava.library.path=/opt/homebrew/lib:/usr/local/lib:"
-                    + "/usr/lib/x86_64-linux-gnu:/usr/lib/aarch64-linux-gnu:/usr/lib";
 
     private static Path repoFile(String relative) {
         Path fromBackend = Path.of("..").resolve(relative);
@@ -31,23 +30,33 @@ class AiImageSupportLogTest {
 
         assertThat(output)
                 .contains("AI image copy: decodes JPEG, PNG, WebP")
-                .contains("HEIC: yes (libheif)");
+                .doesNotContain("libheif");
     }
 
     @Test
-    void theBackendRunConfigurationEnablesLibheif() throws Exception {
+    void theBackendRunConfigurationNeedsNoNativeLibrary() throws Exception {
         assertThat(Files.readString(repoFile(".run/Backend.run.xml")))
-                .contains("<env name=\"JDK_JAVA_OPTIONS\" value=\"" + NATIVE_OPTIONS + "\" />");
+                .doesNotContain("JDK_JAVA_OPTIONS")
+                .doesNotContain("--enable-native-access")
+                .doesNotContain("java.library.path");
     }
 
     @Test
-    void theDockerImageInstallsAndFindsLibheif() throws Exception {
-        String dockerfile = Files.readString(repoFile("backend/Dockerfile"));
+    void theDockerImageNeedsNoNativeLibrary() throws Exception {
+        assertThat(Files.readString(repoFile("backend/Dockerfile")))
+                .doesNotContain("libheif")
+                .doesNotContain("--enable-native-access")
+                .doesNotContain("java.library.path");
+    }
 
-        assertThat(dockerfile)
-                .contains("libheif1")
-                .contains("libheif-plugin-libde265")
-                .contains("--enable-native-access=ALL-UNNAMED")
-                .contains("-Djava.library.path=");
+    @Test
+    void theBuildAndCiHaveNoHeicDecoder() throws Exception {
+        assertThat(Files.readString(repoFile("backend/pom.xml")))
+                .doesNotContain("imageio-heif")
+                .doesNotContain("nightmonkeys")
+                .doesNotContain("--enable-native-access")
+                .doesNotContain("java.library.path");
+        assertThat(Files.readString(repoFile(".github/workflows/ci.yml")))
+                .doesNotContain("libheif");
     }
 }

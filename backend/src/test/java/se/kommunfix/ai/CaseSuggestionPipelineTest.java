@@ -59,14 +59,13 @@ class CaseSuggestionPipelineTest {
 
     @Test
     void anImageThatCannotBeDecodedIsLoggedAndNeverSent(CapturedOutput output) {
-        byte[] heic = AiImageConverterTest.fixture("/ai-image/heic-rotated.heic");
-        byte[] broken = java.util.Arrays.copyOf(heic, heic.length / 3);
+        byte[] broken = se.kommunfix.imaging.JpegNormalizerTest.brokenJpeg();
 
-        assertThat(service.suggest(broken, "image/heic")).isEmpty();
+        assertThat(service.suggest(broken, "image/jpeg")).isEmpty();
 
         assertThat(received).isEmpty();
         assertThat(output)
-                .contains("No AI copy for image/heic")
+                .contains("No AI copy for image/jpeg")
                 .contains("could not be decoded")
                 .contains("suggestion will be null");
     }

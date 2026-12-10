@@ -16,10 +16,12 @@ public record ImageAnalysisResponse(
                         example = "00000000-0000-4000-8000-000000000001")
                 String objectKey,
         @Schema(
-                        description = "Detected format",
-                        allowableValues = {"image/jpeg", "image/png", "image/heic", "image/webp"})
+                        description =
+                                "Format of the stored image: always a JPEG (the original is never"
+                                        + " stored)",
+                        allowableValues = {"image/jpeg"})
                 String contentType,
-        @Schema(description = "Size in bytes", example = "482113") long size,
+        @Schema(description = "Size of the stored JPEG in bytes", example = "482113") long size,
         @Schema(
                         description = "WGS84 latitude from EXIF GPS, null if missing",
                         nullable = true,
@@ -39,6 +41,6 @@ public record ImageAnalysisResponse(
                 Integer orientation,
         @Schema(
                         description =
-                                "AI suggestion; null if the AI failed, timed out, is out of quota,"
-                                        + " or for HEIC/WebP")
+                                "AI suggestion; null if the AI failed, timed out or is out of"
+                                        + " quota (also after the retries and the fallback model)")
                 CaseSuggestion suggestion) {}

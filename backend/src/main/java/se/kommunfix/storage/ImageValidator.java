@@ -6,7 +6,12 @@ public class ImageValidator {
     /** Largest accepted image: 10 MB. */
     public static final long MAX_SIZE_BYTES = 10L * 1024 * 1024;
 
-    private static final String ACCEPTED = "Only JPEG, PNG, HEIC and WebP images are accepted.";
+    private static final String ACCEPTED = "Only JPEG, PNG and WebP images are accepted.";
+
+    /** Shown to the user (Swedish), as the iPhone's default format is the most likely mistake. */
+    public static final String HEIC_NOT_SUPPORTED =
+            "HEIC stöds inte. Spara bilden som JPEG (mobilens webbläsare gör det oftast"
+                    + " automatiskt).";
 
     /**
      * Returns the detected image type, or throws {@link InvalidImageException}. Messages never echo
@@ -21,6 +26,10 @@ public class ImageValidator {
             throw new InvalidImageException(
                     InvalidImageException.Reason.TOO_LARGE,
                     "The image is " + bytes.length + " bytes; the maximum is 10 MB.");
+        }
+        if (ImageType.isHeicContentType(declaredContentType) || ImageType.isHeic(bytes)) {
+            throw new InvalidImageException(
+                    InvalidImageException.Reason.UNSUPPORTED_TYPE, HEIC_NOT_SUPPORTED);
         }
         ImageType declared =
                 ImageType.fromContentType(declaredContentType)

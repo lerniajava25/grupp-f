@@ -100,7 +100,7 @@ class StorageServiceIntegrationTest {
 
     @Test
     void deleteRemovesTheObject() throws Exception {
-        StoredImage stored = service.store(ImageValidatorTest.heic(), "image/heic");
+        StoredImage stored = service.store(ImageValidatorTest.jpeg(), "image/jpeg");
         URI url = service.presignedUrl(stored.objectKey());
 
         service.delete(stored.objectKey());

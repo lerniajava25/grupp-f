@@ -76,7 +76,6 @@ class ImageAnalyzeIntegrationTest {
         String key = json.get("objectKey").asText();
         assertThat(UUID.fromString(key).toString()).isEqualTo(key);
         assertThat(json.get("contentType").asText()).isEqualTo("image/jpeg");
-        assertThat(json.get("size").asLong()).isEqualTo(jpeg.length);
         assertThat(json.get("latitude").asDouble()).isCloseTo(57.7066, within(1e-6));
         assertThat(json.get("longitude").asDouble()).isCloseTo(11.9668, within(1e-6));
         assertThat(json.get("capturedAt").asText()).isEqualTo("2026-11-20T14:30:15");
@@ -88,7 +87,7 @@ class ImageAnalyzeIntegrationTest {
         HeadObjectResponse stored =
                 s3.headObject(b -> b.bucket(GarageTestContainer.BUCKET).key(key));
         assertThat(stored.contentType()).isEqualTo("image/jpeg");
-        assertThat(stored.contentLength()).isEqualTo(jpeg.length);
+        assertThat(stored.contentLength()).isEqualTo(json.get("size").asLong());
     }
 
     @Test

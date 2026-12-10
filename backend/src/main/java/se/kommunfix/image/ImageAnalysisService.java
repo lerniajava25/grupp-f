@@ -1,25 +1,45 @@
 package se.kommunfix.image;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import se.kommunfix.ai.CaseSuggestion;
 import se.kommunfix.ai.CaseSuggestionService;
+import se.kommunfix.imaging.JpegNormalizer;
+import se.kommunfix.imaging.NormalizedImage;
+import se.kommunfix.imaging.UnreadableImageException;
 import se.kommunfix.metadata.ImageMetadata;
 import se.kommunfix.metadata.MetadataService;
+import se.kommunfix.storage.ImageType;
+import se.kommunfix.storage.ImageValidator;
+import se.kommunfix.storage.InvalidImageException;
 import se.kommunfix.storage.StorageService;
 import se.kommunfix.storage.StoredImage;
 
 /**
- * Analyses an uploaded image: reads its metadata, stores it privately and asks the AI for a
- * suggestion. The AI never gets GPS or other metadata, and an AI failure only means {@code
- * suggestion: null}, never an error response.
+ * Analyses an uploaded image. The original is never stored (GDPR data minimisation):
+ *
+ * <ol>
+ *   <li>validate the upload (JPEG, PNG or WebP by signature, at most 10 MB; HEIC is rejected),
+ *   <li>read EXIF/GPS from the upload (returned to the client, never stored with the image),
+ *   <li>convert it to an upright JPEG of at most 2560 px, quality 0.88, without any metadata
+ *       ({@link JpegNormalizer#forStorage()}), and store only that JPEG,
+ *   <li>make the AI copy from the stored JPEG; the AI never gets GPS or other metadata.
+ * </ol>
+ *
+ * An AI failure only means {@code suggestion: null}, never an error response.
  */
 @Service
 public class ImageAnalysisService {
 
+    private static final Logger LOG = LoggerFactory.getLogger(ImageAnalysisService.class);
+
     private final MetadataService metadataService;
     private final StorageService storageService;
     private final ObjectProvider<CaseSuggestionService> suggestions;
+    private final ImageValidator validator = new ImageValidator();
+    private final JpegNormalizer normalizer = JpegNormalizer.forStorage();
 
     public ImageAnalysisService(
             MetadataService metadataService,
@@ -31,11 +51,21 @@ public class ImageAnalysisService {
     }
 
     /**
-     * @throws se.kommunfix.storage.InvalidImageException if the file is not an accepted image
+     * @throws InvalidImageException if the file is not an accepted image or cannot be decoded
      */
     public ImageAnalysisResponse analyze(byte[] bytes, String contentType) {
+        ImageType type = validator.validate(bytes, contentType);
         ImageMetadata metadata = metadataService.extract(bytes);
-        StoredImage stored = storageService.store(bytes, contentType);
+        NormalizedImage normalized = normalize(bytes, type);
+        StoredImage stored = storageService.store(normalized.jpeg(), NormalizedImage.CONTENT_TYPE);
+        LOG.info(
+                "Stored image: {} {}x{} -> JPEG {}x{}, {} bytes (original not stored)",
+                type.contentType(),
+                normalized.sourceWidth(),
+                normalized.sourceHeight(),
+                normalized.width(),
+                normalized.height(),
+                stored.size());
         return new ImageAnalysisResponse(
                 stored.objectKey(),
                 stored.contentType(),
@@ -44,20 +74,31 @@ public class ImageAnalysisService {
                 metadata.longitude().orElse(null),
                 metadata.capturedAt().orElse(null),
                 metadata.orientation().orElse(null),
-                suggestion(bytes, stored.contentType()));
+                suggestion(normalized.jpeg(), stored.contentType()));
+    }
+
+    private NormalizedImage normalize(byte[] bytes, ImageType type) {
+        try {
+            return normalizer.normalize(bytes, type.contentType());
+        } catch (UnreadableImageException e) {
+            LOG.warn("Upload rejected: {} {}", type.contentType(), e.getMessage());
+            throw new InvalidImageException(
+                    InvalidImageException.Reason.UNREADABLE,
+                    "The image could not be read. Save it again as JPEG and try once more.");
+        }
     }
 
     /**
-     * Only the stored (validated) image and its detected type go to the AI, never the metadata.
+     * Only the stored JPEG goes to the AI service (which makes a smaller copy), never the metadata.
      * Without an AI service, or when it fails, there is no suggestion.
      */
-    private CaseSuggestion suggestion(byte[] bytes, String contentType) {
+    private CaseSuggestion suggestion(byte[] storedJpeg, String contentType) {
         CaseSuggestionService service = suggestions.getIfAvailable();
         if (service == null) {
             return null;
         }
         try {
-            return service.suggest(bytes, contentType).orElse(null);
+            return service.suggest(storedJpeg, contentType).orElse(null);
         } catch (RuntimeException e) {
             return null;
         }

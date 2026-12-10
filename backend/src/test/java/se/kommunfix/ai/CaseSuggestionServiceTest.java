@@ -53,24 +53,16 @@ class CaseSuggestionServiceTest {
     }
 
     @Test
-    void heicIsConvertedAndSentAsJpegWithoutMetadata() throws Exception {
+    void heicIsNotSupportedAndNeverSent() {
         RecordingAnalyzer analyzer = new RecordingAnalyzer(Optional.of(SUGGESTION));
         CaseSuggestionService service = new CaseSuggestionService(analyzer, new MetadataStripper());
 
         assertThat(
                         service.suggest(
                                 MetadataStripperTest.fixture("heic-with-gps.heic"), "image/heic"))
-                .contains(SUGGESTION);
+                .isEmpty();
 
-        assertThat(analyzer.contentTypes).containsExactly("image/jpeg");
-        byte[] sent = analyzer.images.get(0);
-        assertThat(sent[0] & 0xFF).isEqualTo(0xFF);
-        assertThat(sent[1] & 0xFF).isEqualTo(0xD8);
-        assertThat(
-                        ImageMetadataReader.readMetadata(new ByteArrayInputStream(sent))
-                                .getFirstDirectoryOfType(GpsDirectory.class))
-                .as("no GPS reaches the analyzer")
-                .isNull();
+        assertThat(analyzer.images).isEmpty();
     }
 
     @Test
