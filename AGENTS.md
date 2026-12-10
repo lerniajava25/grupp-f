@@ -180,11 +180,15 @@ Every PR gets **one** sticky comment from the `ci-report` workflow, updated on e
 - **All required checks passed and the PR is actually mergeable:** exactly "✅ Allt grönt – klicka Squash and merge".
 - **Other merge blockers** are listed too, and also go into the agent prompt: unresolved review
   conversations (file, line, author, text; for CodeQL threads the rule and message), branch behind
-  `main` ("Update branch"), merge conflicts, draft. Never green while any of these exists or while
-  GitHub is still computing mergeability.
+  `main` ("Update branch"), merge conflicts, draft. Never green while any of these exists, while
+  GitHub is still computing mergeability, or when the comparison with `main` could not be made.
+  A **merge conflict** lists the conflicting files and prompts "Merge origin/main into <branch>,
+  resolve the conflicts in <files> keeping both sides' intent, run ./mvnw verify, push."; **behind
+  `main`** prompts "Update branch" or the same merge.
 - **When it refreshes:** after each required check run (also after "Update branch"), after review
-  activity (`review-events` workflow), after a push to `main` (all open PRs), every 10 minutes and
-  on manual runs. Resolving a conversation has **no GitHub Actions event**, and `pull_request`
+  activity (`review-events` workflow), on every push to `main` (all open PRs, at once, so no PR
+  keeps an old "✅ Allt grönt"; and again when `main`'s checks finish), every 10 minutes (GitHub may
+  delay or skip schedules) and on manual runs. Resolving a conversation has **no GitHub Actions event**, and `pull_request`
   workflows do not run during a merge conflict, so those updates appear on the next scheduled run
   (or run `ci-report` manually under Actions).
 
@@ -192,8 +196,9 @@ The required checks include GitHub's code scanning check `CodeQL` (app `github-a
 which can finish after the `codeql` job; ci-report waits up to ~5 minutes for it. Like the merge
 gate, it counts neutral/skipped as passed.
 
-It runs on `workflow_run`, only
-reads job logs through the API and never checks out or executes PR code. The parser lives in
+It runs on `workflow_run` and pushes to `main`, reads job logs through the API and never checks out
+or executes PR code. For a conflicting PR it only fetches `main` and `refs/pull/<n>/head` into a
+throw-away bare repository and lists the files with `git merge-tree` (an in-memory merge). The parser lives in
 `.github/scripts/ci-report/` and is tested with `node --test ".github/scripts/**/*.test.mjs"`
 (sample logs in `fixtures/`); new failure types are added test-first with a real log sample.
 

@@ -8,7 +8,8 @@ name: ci-report
 # When it refreshes:
 # - a required check workflow finishes on the PR (also after "Update branch", which pushes);
 # - review activity on the PR (review-events workflow: reviews and review comments, incl. CodeQL's);
-# - a push to main (all open PRs: they may now be behind or conflicting);
+# - a push to main (all open PRs: they may now be behind or conflicting), right away on the push itself
+#   so no PR keeps an old "✅ Allt grönt", and again when main's check workflows finish;
 # - every 10 minutes and on manual runs (all open PRs). LIMITATION: resolving a review conversation
 #   has no GitHub Actions event, and pull_request workflows do not run while a PR has merge
 #   conflicts, so those changes show up on the next scheduled run (GitHub may delay schedules) or
@@ -16,11 +17,16 @@ name: ci-report
 #
 # SECURITY: this job has a write token, so it must never check out or execute PR code. It checks
 # out only the default branch's copy of .github/scripts/ci-report and reads everything through the
-# GitHub API. Log and comment text is treated as untrusted data.
+# GitHub API. Log and comment text is treated as untrusted data. For a PR with merge conflicts it
+# FETCHES the base branch and refs/pull/<n>/head into a throw-away bare repository and lists the
+# conflicting files with `git merge-tree` (an in-memory merge: no checkout, no hooks, nothing from the
+# PR is run).
 on:
   workflow_run:
     workflows: [ci, codeql, gitleaks, test-guard, migration-guard, review-events]
     types: [completed]
+  push:
+    branches: [main]
   schedule:
     - cron: "*/10 * * * *"
   workflow_dispatch:

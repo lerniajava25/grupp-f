@@ -80,9 +80,11 @@ function codeScanningBlocker(thread, parsed, alert) {
 }
 
 /** -> { blockers, mergeability } where mergeability is GitHub's MERGEABLE | CONFLICTING | UNKNOWN. */
-export function summarizeBlockers({ pullRequest, compare, alerts = {} }) {
+export function summarizeBlockers({ pullRequest, compare, alerts = {}, conflictFiles = null }) {
   const blockers = [];
   const base = pullRequest.baseRefName ?? "main";
+  const branch = pullRequest.headRefName ?? "the PR branch";
+  const mergeAndVerify = `Merge origin/${base} into ${branch}`;
 
   for (const thread of pullRequest.reviewThreads?.nodes ?? []) {
     if (thread.isResolved) continue;
@@ -94,16 +96,22 @@ export function summarizeBlockers({ pullRequest, compare, alerts = {} }) {
   }
 
   if (pullRequest.mergeable === "CONFLICTING") {
+    const files = Array.isArray(conflictFiles) ? conflictFiles.map(oneLine).filter(Boolean) : [];
+    const fileNote = files.length ? ` Konflikter i: ${files.map(code).join(", ")}.` : "";
     blockers.push({
       kind: "conflict",
       title: `Mergekonflikt med ${base}`,
       explanation:
         `PR:en har mergekonflikter mot ${code(base)}. GitHub kan inte merga den, och PR-kontrollerna ` +
-        "(`ci`, `codeql` …) körs inte medan konflikten finns.",
+        "(`ci`, `codeql` …) körs inte medan konflikten finns." +
+        fileNote,
       fix:
         `Lös konflikten: ${code(`git fetch origin && git merge origin/${base}`)} (eller rebase), rätta de ` +
-        "markerade filerna, committa och pusha – eller använd **Resolve conflicts** på PR:en.",
-      prompt: `The branch has merge conflicts with ${base}: run git fetch origin && git merge origin/${base}, resolve every conflict, run the checks locally and push.`,
+        "markerade filerna så att båda sidornas ändringar finns kvar, kör `./mvnw verify`, committa och pusha – " +
+        "eller använd **Resolve conflicts** på PR:en.",
+      prompt: files.length
+        ? `${mergeAndVerify}, resolve the conflicts in ${files.join(", ")} keeping both sides' intent, run ./mvnw verify, push.`
+        : `${mergeAndVerify}, resolve every conflict keeping both sides' intent, run ./mvnw verify, push.`,
     });
   }
 
@@ -116,7 +124,10 @@ export function summarizeBlockers({ pullRequest, compare, alerts = {} }) {
       fix:
         "Klicka **Update branch** på PR:en (eller " +
         `${code(`git merge origin/${base}`)} och pusha). Kontrollerna körs om automatiskt.`,
-      prompt: `The branch is ${behindBy} commits behind ${base}: update it (git fetch origin && git merge origin/${base}) and push, so the checks run against the latest ${base}.`,
+      prompt:
+        `The branch ${branch} is ${behindBy} commits behind ${base}, so the checks have not run against the latest ${base}. ` +
+        `Either a human clicks Update branch on the PR, or merge origin/${base} into ${branch} ` +
+        "(resolve any conflicts keeping both sides' intent), run ./mvnw verify, push.",
     });
   }
 
