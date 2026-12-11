@@ -18,10 +18,12 @@ import { refreshTargets } from "./events.mjs";
 import { MARKER, renderComment } from "./report.mjs";
 import { toPrNumber, toCommitSha } from "./input.mjs";
 import { PR_QUERY } from "./pr-query.mjs";
+import { conflictingFiles, effectiveMergeability } from "./merge-state.mjs";
 
 const API = process.env.GITHUB_API_URL ?? "https://api.github.com";
 const TOKEN = process.env.GITHUB_TOKEN;
 const REPO = process.env.GITHUB_REPOSITORY;
+const SERVER = process.env.GITHUB_SERVER_URL ?? "https://github.com";
 const BOT_LOGIN = "github-actions[bot]";
 const CODE_SCANNING_BOT = "github-advanced-security";
 // The code scanning result can arrive after the codeql job: wait up to ~5 minutes for it.
@@ -123,7 +125,15 @@ async function fetchBlockers(pr) {
     console.warn(`Could not compare with ${pr.base.ref}: ${err.message}`);
   }
   const alerts = await fetchThreadAlerts(pullRequest);
-  return summarizeBlockers({ pullRequest, compare, alerts });
+  // Which files conflict: fetched into a throw-away bare repository and merged in memory with
+  // git merge-tree. PR code is never checked out or executed. null (unknown) on any failure.
+  let conflictFiles = null;
+  if (pullRequest.mergeable === "CONFLICTING") {
+    conflictFiles = conflictingFiles({ url: `${SERVER}/${REPO}.git`, base: pr.base.ref, number: pr.number, token: TOKEN });
+    if (conflictFiles === null) console.warn(`PR #${pr.number}: could not list the conflicting files with git.`);
+  }
+  const summary = summarizeBlockers({ pullRequest, compare, alerts, conflictFiles });
+  return { ...summary, mergeability: effectiveMergeability(summary.mergeability, compare) };
 }
 
 async function fetchChecks(headSha, { waitForCodeScanning }) {

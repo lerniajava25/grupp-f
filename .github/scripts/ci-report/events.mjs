@@ -4,7 +4,9 @@
 //   older commit is skipped (staleCheck).
 // - Review activity (review-events workflow, via workflow_run): that PR. Its head_sha can be a merge
 //   commit, so no stale check.
-// - A push to the default branch: every open PR (they may now be behind or conflicting).
+// - A push to the default branch: every open PR (they may now be behind or conflicting). The ci-report
+//   workflow runs on that push directly (no stale "✅ Allt grönt" while main's checks run) and again
+//   when main's check workflows finish (via workflow_run), when GitHub has settled mergeability.
 // - schedule / workflow_dispatch: every open PR. Resolving a review conversation has no GitHub Actions
 //   event, and pull_request workflows do not run while a PR has merge conflicts, so the schedule is
 //   what eventually refreshes those comments.
@@ -14,6 +16,10 @@ const REVIEW_EVENTS = new Set(["pull_request_review", "pull_request_review_comme
 
 export function refreshTargets(eventName, payload) {
   if (eventName === "schedule" || eventName === "workflow_dispatch") return { mode: "all" };
+  if (eventName === "push") {
+    const main = payload?.repository?.default_branch;
+    return main && payload?.ref === `refs/heads/${main}` ? { mode: "all" } : { mode: "skip" };
+  }
   if (eventName !== "workflow_run") return { mode: "skip" };
   const run = payload?.workflow_run ?? {};
   if (run.event === "push") {
