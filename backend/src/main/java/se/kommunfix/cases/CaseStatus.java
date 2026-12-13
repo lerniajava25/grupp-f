@@ -26,6 +26,9 @@ public enum CaseStatus {
         if (this == DELIVERY_FAILED && next == NEEDS_ATTENTION) {
             return true;
         }
+        if (this == NEEDS_ATTENTION && next == SUBMITTED) {
+            return true;
+        }
         return false;
     }
 }
