@@ -82,6 +82,12 @@
             <groupId>org.eclipse.angus</groupId>
             <artifactId>angus-mail</artifactId>
         </dependency>
+        <!-- Accounts, login sessions, roles and CSRF (se.kommunfix.user.SecurityConfiguration,
+             docs/security.md). Passwords are hashed with Spring Security's bcrypt encoder. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
 
         <!-- Image storage in Garage through the S3 API (includes the presigner). -->
         <dependency>
@@ -149,6 +155,12 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- MockMvc with Spring Security: csrf(), user(), the filter chain in slices. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-test</artifactId>
             <scope>test</scope>
         </dependency>
         <!-- Boot 4: TestRestTemplate lives in its own module. -->

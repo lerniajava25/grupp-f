@@ -39,8 +39,12 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -50,6 +54,7 @@ import se.kommunfix.imaging.JpegNormalizerTest;
 import se.kommunfix.metadata.MetadataService;
 import se.kommunfix.storage.StorageProperties;
 import se.kommunfix.storage.StorageService;
+import se.kommunfix.user.SecurityConfiguration;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -62,7 +67,8 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 @Import({
     ImageAnalysisService.class,
     ImageAnalyzeControllerTest.Beans.class,
-    ImageAnalyzeControllerTest.UploadLimitController.class
+    ImageAnalyzeControllerTest.UploadLimitController.class,
+    SecurityConfiguration.class
 })
 class ImageAnalyzeControllerTest {
 
@@ -95,6 +101,20 @@ class ImageAnalyzeControllerTest {
         @Bean
         MetadataService metadataService() {
             return new MetadataService();
+        }
+
+        /**
+         * The test-only {@code /test/**} path is no real endpoint, so the application's chain
+         * denies it. This chain lets it through, with the application's own CSRF rule.
+         */
+        @Bean
+        @Order(Ordered.HIGHEST_PRECEDENCE)
+        SecurityFilterChain testOnlyPaths(HttpSecurity http) throws Exception {
+            return http.securityMatcher("/test/**")
+                    .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
+                    .csrf(csrf ->
+                            csrf.requireCsrfProtectionMatcher(SecurityConfiguration.csrfRequired()))
+                    .build();
         }
     }
 

@@ -14,18 +14,21 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import se.kommunfix.ai.Category;
 import se.kommunfix.municipality.MunicipalityResponse;
+import se.kommunfix.user.SecurityConfiguration;
 
 /**
  * POST /api/cases/{id}/submit over MockMvc: status codes and problem bodies. {@link
  * CaseSubmissionService} is a mock.
  */
 @WebMvcTest(controllers = CaseSubmissionController.class)
+@Import(SecurityConfiguration.class)
 class CaseSubmissionControllerTest {
 
     private static final UUID ID = UUID.fromString("11111111-1111-4111-8111-111111111111");
