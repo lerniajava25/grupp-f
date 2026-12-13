@@ -32,6 +32,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import se.kommunfix.metadata.MetadataService;
 import se.kommunfix.storage.StorageProperties;
 import se.kommunfix.storage.StorageService;
+import se.kommunfix.user.SecurityConfiguration;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.http.AbortableInputStream;
@@ -47,7 +48,11 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
  * the S3 client is a mock; validation and error handling are real.
  */
 @WebMvcTest(controllers = ImageController.class)
-@Import({ImageAnalysisService.class, ImageViewControllerTest.Beans.class})
+@Import({
+    ImageAnalysisService.class,
+    ImageViewControllerTest.Beans.class,
+    SecurityConfiguration.class
+})
 class ImageViewControllerTest {
 
     /** A stored object's id, built at runtime (a literal would look like a secret to scanners). */
@@ -159,14 +164,22 @@ class ImageViewControllerTest {
                         "not-a-uuid",
                         KEY.toUpperCase(java.util.Locale.ROOT),
                         "1-1-1-1-1",
-                        KEY + ".jpg",
-                        "%2E%2E%2Fsecret",
-                        KEY + "%00")) {
+                        KEY + ".jpg")) {
             view(key)
                     .andExpect(status().isBadRequest())
                     .andExpect(
                             content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                     .andExpect(jsonPath("$.title").value("Ogiltig bildnyckel"))
+                    .andExpect(content().string(not(containsString("secret"))));
+        }
+        // URL-encoded tricks are refused even earlier, by Spring Security's firewall (Block E):
+        // the same 400 problem response, with the generic title, never echoing the path.
+        for (String key : List.of("%2E%2E%2Fsecret", KEY + "%00")) {
+            view(key)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(
+                            content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.title").value("Ogiltig begäran"))
                     .andExpect(content().string(not(containsString("secret"))));
         }
         verifyNoInteractions(s3);

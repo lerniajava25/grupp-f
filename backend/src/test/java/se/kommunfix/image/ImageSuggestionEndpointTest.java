@@ -36,12 +36,17 @@ import se.kommunfix.ai.MetadataStripper;
 import se.kommunfix.metadata.MetadataService;
 import se.kommunfix.storage.StorageProperties;
 import se.kommunfix.storage.StorageService;
+import se.kommunfix.user.SecurityConfiguration;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /** The "suggestion" field of POST /api/images/analyze, with a controllable analyzer. */
 @WebMvcTest(controllers = ImageController.class)
-@Import({ImageAnalysisService.class, ImageSuggestionEndpointTest.Beans.class})
+@Import({
+    ImageAnalysisService.class,
+    ImageSuggestionEndpointTest.Beans.class,
+    SecurityConfiguration.class
+})
 class ImageSuggestionEndpointTest {
 
     /** Analyzer whose behaviour each test sets; records what it receives. */
