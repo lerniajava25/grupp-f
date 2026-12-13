@@ -22,6 +22,8 @@ class CaseSubmissionServiceTest {
     private final CaseSubmissionService service = new CaseSubmissionService(repository);
 
     private final UUID id = UUID.randomUUID();
+    private final String key = CaseKey.generate();
+    private final CaseProof reporter = CaseProof.anonymous(List.of(key));
     private Case stored;
 
     @BeforeEach
@@ -34,6 +36,7 @@ class CaseSubmissionServiceTest {
                         57.7066,
                         11.9668,
                         UUID.fromString("00000000-0000-4000-8000-000000000001"));
+        stored.protectWithKeyHash(CaseKey.hash(key));
         when(repository.findLockedById(id)).thenReturn(Optional.of(stored));
     }
 
@@ -43,7 +46,7 @@ class CaseSubmissionServiceTest {
 
     @Test
     void submitMarksTheCaseSubmittedAndDueForDeliveryWithoutSendingIt() {
-        CaseResponse response = service.submit(id);
+        CaseResponse response = service.submit(id, reporter);
 
         assertThat(response.status()).isEqualTo(CaseStatus.SUBMITTED);
         assertThat(history()).containsExactly(CaseStatus.DRAFT, CaseStatus.SUBMITTED);
@@ -53,9 +56,9 @@ class CaseSubmissionServiceTest {
 
     @Test
     void aCaseThatIsNotADraftCannotBeSubmittedAgain() {
-        service.submit(id);
+        service.submit(id, reporter);
 
-        assertThatThrownBy(() -> service.submit(id))
+        assertThatThrownBy(() -> service.submit(id, reporter))
                 .isInstanceOf(IllegalStatusChangeException.class);
         assertThat(history()).containsExactly(CaseStatus.DRAFT, CaseStatus.SUBMITTED);
     }
@@ -65,6 +68,7 @@ class CaseSubmissionServiceTest {
         UUID unknown = UUID.randomUUID();
         when(repository.findLockedById(unknown)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.submit(unknown)).isInstanceOf(CaseNotFoundException.class);
+        assertThatThrownBy(() -> service.submit(unknown, reporter))
+                .isInstanceOf(CaseNotFoundException.class);
     }
 }

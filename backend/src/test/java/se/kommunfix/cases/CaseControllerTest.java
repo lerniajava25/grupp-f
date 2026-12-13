@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -111,7 +112,7 @@ class CaseControllerTest {
 
     @Test
     void createReturns201WithLocationAndTheCase() throws Exception {
-        when(service.create(any())).thenReturn(storedCase());
+        when(service.create(any(), any())).thenReturn(new CreatedCase(storedCase(), null));
 
         postBody(validBody())
                 .andExpect(status().isCreated())
@@ -133,24 +134,26 @@ class CaseControllerTest {
 
     @Test
     void theServiceGetsExactlyWhatTheClientSent() throws Exception {
-        when(service.create(any())).thenReturn(storedCase());
+        when(service.create(any(), any())).thenReturn(new CreatedCase(storedCase(), null));
 
         postBody(validBody()).andExpect(status().isCreated());
 
         verify(service)
                 .create(
-                        new CreateCaseRequest(
-                                "Trasig gatlykta",
-                                "Gatubelysning",
-                                "Lyktan vid gångvägen lyser inte.",
-                                57.7066,
-                                11.9668,
-                                IMAGE_KEY));
+                        eq(
+                                new CreateCaseRequest(
+                                        "Trasig gatlykta",
+                                        "Gatubelysning",
+                                        "Lyktan vid gångvägen lyser inte.",
+                                        57.7066,
+                                        11.9668,
+                                        IMAGE_KEY)),
+                        any());
     }
 
     @Test
     void valuesExactlyAtTheLimitsAreAccepted() throws Exception {
-        when(service.create(any())).thenReturn(storedCase());
+        when(service.create(any(), any())).thenReturn(new CreatedCase(storedCase(), null));
 
         postBody(
                         bodyWith(b -> {
@@ -240,7 +243,7 @@ class CaseControllerTest {
 
     @Test
     void anUnknownCategoryIs400AndNamesTheCategoryField() throws Exception {
-        when(service.create(any())).thenThrow(new UnknownCategoryException());
+        when(service.create(any(), any())).thenThrow(new UnknownCategoryException());
 
         ResultActions result = postBody(bodyWith(b -> b.put("category", "Rymdskrot")));
 
@@ -251,7 +254,8 @@ class CaseControllerTest {
 
     @Test
     void aPositionInNoMunicipalityIs400AndNamesLatitudeAndLongitude() throws Exception {
-        when(service.create(any())).thenThrow(new PositionOutsideMunicipalityException(false));
+        when(service.create(any(), any()))
+                .thenThrow(new PositionOutsideMunicipalityException(false));
 
         ResultActions result = postBody(validBody());
 
@@ -302,7 +306,7 @@ class CaseControllerTest {
 
     @Test
     void getReturnsTheCase() throws Exception {
-        when(service.get(ID)).thenReturn(storedCase());
+        when(service.get(eq(ID), any())).thenReturn(storedCase());
 
         mvc.perform(get(URL + "/" + ID))
                 .andExpect(status().isOk())
@@ -315,7 +319,7 @@ class CaseControllerTest {
 
     @Test
     void getOfAnUnknownIdIs404() throws Exception {
-        when(service.get(ID)).thenThrow(new CaseNotFoundException());
+        when(service.get(eq(ID), any())).thenThrow(new CaseNotFoundException());
 
         problem(mvc.perform(get(URL + "/" + ID)), 404, "Ärendet finns inte", URL + "/" + ID);
     }

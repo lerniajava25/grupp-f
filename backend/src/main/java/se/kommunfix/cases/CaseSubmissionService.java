@@ -26,13 +26,13 @@ public class CaseSubmissionService {
     /**
      * DRAFT → SUBMITTED, due for delivery now.
      *
-     * @throws CaseNotFoundException if there is no case with this id
+     * @throws CaseNotFoundException if there is no case with this id, or the proof does not open it
      * @throws IllegalStatusChangeException if the case is not a DRAFT
      */
     @Transactional
-    public CaseResponse submit(UUID id) {
+    public CaseResponse submit(UUID id, CaseProof proof) {
         Case reported = repository.findLockedById(id).orElseThrow(CaseNotFoundException::new);
-        reported.submit();
+        CaseAccess.require(reported, proof).submit();
         return CaseResponse.from(reported);
     }
 }

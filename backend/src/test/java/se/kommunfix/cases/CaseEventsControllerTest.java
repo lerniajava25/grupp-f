@@ -1,5 +1,7 @@
 package se.kommunfix.cases;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -31,7 +33,7 @@ class CaseEventsControllerTest {
 
     @Test
     void returnsTheHistoryInOrder() throws Exception {
-        when(service.events(ID))
+        when(service.events(eq(ID), any()))
                 .thenReturn(
                         List.of(
                                 new CaseEventResponse(
@@ -53,7 +55,7 @@ class CaseEventsControllerTest {
 
     @Test
     void anUnknownCaseIs404() throws Exception {
-        when(service.events(ID)).thenThrow(new CaseNotFoundException());
+        when(service.events(eq(ID), any())).thenThrow(new CaseNotFoundException());
 
         mvc.perform(get("/api/cases/" + ID + "/events"))
                 .andExpect(status().isNotFound())

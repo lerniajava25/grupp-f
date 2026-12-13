@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,17 +31,20 @@ class DraftCleanupIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @MockitoBean private StorageService storage;
 
+    /** The reporter's case key: every draft here has it, as a real anonymous draft does. */
+    private static final String KEY = CaseKey.generate();
+
     private UUID draft() {
-        return repository
-                .save(
-                        new Case(
-                                "Trasig gatlykta",
-                                "Lyktan lyser inte.",
-                                Category.STREET_LIGHTING,
-                                57.7066,
-                                11.9668,
-                                UUID.randomUUID()))
-                .getId();
+        Case draft =
+                new Case(
+                        "Trasig gatlykta",
+                        "Lyktan lyser inte.",
+                        Category.STREET_LIGHTING,
+                        57.7066,
+                        11.9668,
+                        UUID.randomUUID());
+        draft.protectWithKeyHash(CaseKey.hash(KEY));
+        return repository.save(draft).getId();
     }
 
     private void createdHoursAgo(UUID id, long hours) {
@@ -83,7 +87,7 @@ class DraftCleanupIntegrationTest {
         UUID young = draft();
         createdHoursAgo(young, 23);
         UUID submitted = draft();
-        submission.submit(submitted);
+        submission.submit(submitted, CaseProof.anonymous(List.of(KEY)));
         createdHoursAgo(submitted, 25);
 
         cleanup.deleteExpiredDrafts();

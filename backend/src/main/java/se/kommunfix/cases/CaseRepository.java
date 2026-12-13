@@ -52,6 +52,9 @@ public interface CaseRepository extends JpaRepository<Case, UUID> {
             """)
     List<UUID> findExpiredDraftIds(Instant cutoff, Limit limit);
 
+    /** The account's cases, newest first. */
+    List<Case> findByOwnerIdOrderByCreatedAtDescIdDesc(UUID ownerId);
+
     /** Whether a case other than {@code id} points to the same image. */
     boolean existsByImageKeyAndIdNot(UUID imageKey, UUID id);
 }

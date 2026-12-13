@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,9 +13,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import se.kommunfix.TestBrowser;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -38,24 +39,31 @@ class CaseDeliveryFailureIntegrationTest {
     @Autowired private RestTestClient http;
     @Autowired private CaseDeliveryService delivery;
 
+    /**
+     * One browser per test: keeps the case-key cookie of the cases it creates, as a real browser
+     * does (docs/security.md §4).
+     */
+    private TestBrowser browser;
+
+    @BeforeEach
+    void newBrowser() {
+        browser = new TestBrowser(http);
+    }
+
     private EntityExchangeResult<JsonNode> post(String path) {
-        return http.post().uri(path).exchange().returnResult(JsonNode.class);
+        return browser.post(path);
     }
 
     private String createCase() {
         EntityExchangeResult<JsonNode> created =
-                http.post()
-                        .uri("/api/cases")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(
-                                """
-                                {"title": "Klotter", "category": "Klotter och skadegörelse",
-                                 "description": "Klotter på muren.", "latitude": 59.3293,
-                                 "longitude": 18.0686,
-                                 "imageKey": "00000000-0000-4000-8000-000000000002"}
-                                """)
-                        .exchange()
-                        .returnResult(JsonNode.class);
+                browser.post(
+                        "/api/cases",
+                        """
+                        {"title": "Klotter", "category": "Klotter och skadegörelse",
+                         "description": "Klotter på muren.", "latitude": 59.3293,
+                         "longitude": 18.0686,
+                         "imageKey": "00000000-0000-4000-8000-000000000002"}
+                        """);
         assertThat(created.getStatus()).isEqualTo(HttpStatus.CREATED);
         return "/api/cases/" + created.getResponseBody().get("id").asString();
     }
@@ -69,22 +77,11 @@ class CaseDeliveryFailureIntegrationTest {
     }
 
     private String statusOf(String caseUrl) {
-        return http.get()
-                .uri(caseUrl)
-                .exchange()
-                .returnResult(JsonNode.class)
-                .getResponseBody()
-                .get("status")
-                .asString();
+        return browser.get(caseUrl).getResponseBody().get("status").asString();
     }
 
     private List<String> historyOf(String caseUrl) {
-        JsonNode events =
-                http.get()
-                        .uri(caseUrl + "/events")
-                        .exchange()
-                        .returnResult(JsonNode.class)
-                        .getResponseBody();
+        JsonNode events = browser.get(caseUrl + "/events").getResponseBody();
         List<String> statuses = new ArrayList<>();
         events.forEach(event -> statuses.add(event.get("status").asString()));
         return statuses;

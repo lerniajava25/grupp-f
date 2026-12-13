@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -13,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import se.kommunfix.TestBrowser;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -27,6 +29,17 @@ class CaseSubmissionIntegrationTest {
     @Autowired private RestTestClient http;
     @Autowired private CaseDeliveryService delivery;
 
+    /**
+     * One browser per test: keeps the case-key cookie of the cases it creates, as a real browser
+     * does (docs/security.md §4).
+     */
+    private TestBrowser browser;
+
+    @BeforeEach
+    void newBrowser() {
+        browser = new TestBrowser(http);
+    }
+
     /** Runs the delivery until nothing is due (the shared test database may hold other cases). */
     private void deliverEverythingDue() {
         for (int run = 0; run < 1000 && delivery.deliverDueCases() > 0; run++) {
@@ -39,20 +52,15 @@ class CaseSubmissionIntegrationTest {
     }
 
     private EntityExchangeResult<JsonNode> post(String path, String json) {
-        return http.post()
-                .uri(path)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(json)
-                .exchange()
-                .returnResult(JsonNode.class);
+        return browser.post(path, json);
     }
 
     private EntityExchangeResult<JsonNode> post(String path) {
-        return http.post().uri(path).exchange().returnResult(JsonNode.class);
+        return browser.post(path);
     }
 
     private EntityExchangeResult<JsonNode> get(String path) {
-        return http.get().uri(path).exchange().returnResult(JsonNode.class);
+        return browser.get(path);
     }
 
     private String createCase() {

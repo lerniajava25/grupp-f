@@ -1,6 +1,8 @@
 package se.kommunfix.cases;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -69,7 +71,7 @@ class CaseSubmissionControllerTest {
 
     @Test
     void submitReturnsTheSubmittedCase() throws Exception {
-        when(service.submit(ID)).thenReturn(caseWith(CaseStatus.SUBMITTED));
+        when(service.submit(eq(ID), any())).thenReturn(caseWith(CaseStatus.SUBMITTED));
 
         postTo(CASE_URL + "/submit")
                 .andExpect(status().isOk())
@@ -81,7 +83,7 @@ class CaseSubmissionControllerTest {
 
     @Test
     void submittingACaseThatIsNotADraftIs409() throws Exception {
-        when(service.submit(ID))
+        when(service.submit(eq(ID), any()))
                 .thenThrow(new IllegalStatusChangeException(CaseStatus.SENT, CaseStatus.SUBMITTED));
 
         ResultActions result = postTo(CASE_URL + "/submit");
@@ -93,7 +95,7 @@ class CaseSubmissionControllerTest {
 
     @Test
     void submitOfAnUnknownCaseIs404() throws Exception {
-        when(service.submit(ID)).thenThrow(new CaseNotFoundException());
+        when(service.submit(eq(ID), any())).thenThrow(new CaseNotFoundException());
 
         problem(postTo(CASE_URL + "/submit"), 404, "Ärendet finns inte", CASE_URL + "/submit");
     }
