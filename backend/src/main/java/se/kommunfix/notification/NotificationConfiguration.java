@@ -38,16 +38,19 @@ class NotificationConfiguration {
 
         @Bean
         CaseSender emailCaseSender(EmailSenderProperties properties, StorageService storage) {
-            return new EmailCaseSender(mailSender(properties), storage, properties);
+            SendSockets sockets = new SendSockets();
+            return new EmailCaseSender(
+                    mailSender(properties, sockets), sockets, storage, properties);
         }
     }
 
     /**
      * The SMTP client, with every wait limited (Jakarta Mail's defaults are infinite): connecting,
      * each reply from the server, and each write. No QUIT wait: once the server has accepted the
-     * message, a lost reply to QUIT must not turn a delivered case into a failed one.
+     * message, a lost reply to QUIT must not turn a delivered case into a failed one. The sockets
+     * come from {@code sockets}, so a send can be cut off at its deadline.
      */
-    static JavaMailSenderImpl mailSender(EmailSenderProperties properties) {
+    static JavaMailSenderImpl mailSender(EmailSenderProperties properties, SendSockets sockets) {
         JavaMailSenderImpl mail = new JavaMailSenderImpl();
         mail.setHost(properties.host());
         mail.setPort(properties.port());
@@ -60,6 +63,8 @@ class NotificationConfiguration {
         smtp.setProperty(
                 "mail.smtp.writetimeout", Long.toString(properties.writeTimeout().toMillis()));
         smtp.setProperty("mail.smtp.quitwait", "false");
+        // Our own sockets, so the send deadline can close the connection (EmailCaseSender).
+        smtp.put("mail.smtp.socketFactory", sockets);
         // Never on: the protocol log would contain addresses and the whole message.
         smtp.setProperty("mail.debug", "false");
         mail.setJavaMailProperties(smtp);

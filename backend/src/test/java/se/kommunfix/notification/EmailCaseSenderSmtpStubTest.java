@@ -121,6 +121,10 @@ class EmailCaseSenderSmtpStubTest {
     }
 
     private static EmailCaseSender senderFor(int port, Duration readTimeout) {
+        return senderFor(port, readTimeout, Duration.ofSeconds(30));
+    }
+
+    private static EmailCaseSender senderFor(int port, Duration readTimeout, Duration deadline) {
         EmailSenderProperties properties =
                 new EmailSenderProperties(
                         "127.0.0.1",
@@ -130,13 +134,17 @@ class EmailCaseSenderSmtpStubTest {
                         Duration.ofSeconds(2),
                         readTimeout,
                         Duration.ofSeconds(2),
-                        Duration.ofSeconds(30));
+                        deadline);
         StorageService storage = mock(StorageService.class);
         when(storage.open(IMAGE_KEY.toString()))
                 .thenAnswer(call ->
                         Optional.of(new StoredObject(new ByteArrayInputStream(JPEG), JPEG.length)));
+        SendSockets sockets = new SendSockets();
         return new EmailCaseSender(
-                NotificationConfiguration.mailSender(properties), storage, properties);
+                NotificationConfiguration.mailSender(properties, sockets),
+                sockets,
+                storage,
+                properties);
     }
 
     private static CaseMessage message(UUID caseId) {
@@ -229,6 +237,49 @@ class EmailCaseSenderSmtpStubTest {
         assertThat(took)
                 .isGreaterThanOrEqualTo(Duration.ofMillis(900))
                 .isLessThan(Duration.ofSeconds(10));
+    }
+
+    /**
+     * The deadline closes the connection itself; the send does not just carry on in the background.
+     * Here the server greets, then never answers EHLO, and the read timeout (30 s) is far beyond
+     * the deadline (1 s): the attempt must end at the deadline, and the server must see the
+     * connection closed right then. After the deadline not one more byte of the message can go out.
+     */
+    @Test
+    void theDeadlineClosesTheConnectionToTheMailServer() throws Exception {
+        java.util.concurrent.CompletableFuture<Long> closedAt =
+                new java.util.concurrent.CompletableFuture<>();
+        try (ServerSocket server = new ServerSocket(0)) {
+            Thread.ofVirtual()
+                    .start(() -> {
+                        try (Socket client = server.accept()) {
+                            OutputStream out = client.getOutputStream();
+                            out.write("220 stub ESMTP\r\n".getBytes(StandardCharsets.UTF_8));
+                            out.flush();
+                            while (client.getInputStream().read() != -1) {
+                                // Reads EHLO and whatever follows, never answers.
+                            }
+                            closedAt.complete(System.nanoTime());
+                        } catch (IOException e) {
+                            closedAt.complete(System.nanoTime());
+                        }
+                    });
+            EmailCaseSender sender =
+                    senderFor(server.getLocalPort(), Duration.ofSeconds(30), Duration.ofSeconds(1));
+
+            long started = System.nanoTime();
+            assertThatThrownBy(() -> sender.send(message(UUID.randomUUID())))
+                    .isInstanceOf(DeliveryFailedException.class)
+                    .isNotInstanceOf(PermanentDeliveryFailureException.class)
+                    .hasMessageContaining("did not finish within");
+            Duration took = Duration.ofNanos(System.nanoTime() - started);
+            long closed = closedAt.get(5, java.util.concurrent.TimeUnit.SECONDS);
+
+            assertThat(took)
+                    .isGreaterThanOrEqualTo(Duration.ofMillis(900))
+                    .isLessThan(Duration.ofSeconds(5));
+            assertThat(Duration.ofNanos(closed - started)).isLessThan(Duration.ofSeconds(5));
+        }
     }
 
     @Test

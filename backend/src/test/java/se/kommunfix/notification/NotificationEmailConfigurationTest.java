@@ -105,6 +105,7 @@ class NotificationEmailConfigurationTest {
 
     @Test
     void theMailSenderHasExplicitTimeoutsInMilliseconds() {
+        SendSockets sockets = new SendSockets();
         JavaMailSenderImpl mail =
                 NotificationConfiguration.mailSender(
                         new EmailSenderProperties(
@@ -115,7 +116,8 @@ class NotificationEmailConfigurationTest {
                                 Duration.ofSeconds(5),
                                 Duration.ofSeconds(6),
                                 Duration.ofSeconds(7),
-                                Duration.ofSeconds(60)));
+                                Duration.ofSeconds(60)),
+                        sockets);
 
         Properties smtp = mail.getJavaMailProperties();
         assertThat(mail.getHost()).isEqualTo("maildev");
@@ -125,6 +127,8 @@ class NotificationEmailConfigurationTest {
         assertThat(smtp.getProperty("mail.smtp.writetimeout")).isEqualTo("7000");
         assertThat(smtp.getProperty("mail.smtp.quitwait")).isEqualTo("false");
         assertThat(smtp.getProperty("mail.debug")).isEqualTo("false");
+        // Its own sockets, so the send deadline can close them (EmailCaseSender).
+        assertThat(smtp.get("mail.smtp.socketFactory")).isSameAs(sockets);
         assertThat(mail.getDefaultEncoding()).isEqualTo("UTF-8");
     }
 }

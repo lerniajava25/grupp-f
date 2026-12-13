@@ -74,7 +74,7 @@ class EmailCaseSenderTest {
     }
 
     private EmailCaseSender sender() {
-        return new EmailCaseSender(mailSender, storage, properties(DEADLINE));
+        return new EmailCaseSender(mailSender, new SendSockets(), storage, properties(DEADLINE));
     }
 
     private static CaseMessage message(String recipient) {
@@ -319,7 +319,8 @@ class EmailCaseSenderTest {
                 .when(mailSender)
                 .send(any(MimeMessage.class));
         EmailCaseSender sender =
-                new EmailCaseSender(mailSender, storage, properties(Duration.ofMillis(300)));
+                new EmailCaseSender(
+                        mailSender, new SendSockets(), storage, properties(Duration.ofMillis(300)));
 
         long started = System.nanoTime();
         assertThatThrownBy(() -> sender.send(message()))

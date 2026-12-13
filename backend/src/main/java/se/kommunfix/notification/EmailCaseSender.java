@@ -47,14 +47,19 @@ public class EmailCaseSender implements CaseSender {
     private static final int MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
     private final JavaMailSender mailSender;
+    private final SendSockets sockets;
     private final StorageService storage;
     private final String from;
     private final String messageIdDomain;
     private final Duration sendDeadline;
 
     public EmailCaseSender(
-            JavaMailSender mailSender, StorageService storage, EmailSenderProperties properties) {
+            JavaMailSender mailSender,
+            SendSockets sockets,
+            StorageService storage,
+            EmailSenderProperties properties) {
         this.mailSender = mailSender;
+        this.sockets = sockets;
         this.storage = storage;
         this.from = RecipientGuard.requireTestAddress(properties.from());
         this.messageIdDomain = properties.messageIdDomain();
@@ -111,25 +116,38 @@ public class EmailCaseSender implements CaseSender {
     }
 
     /**
-     * Sends on a virtual thread and waits at most {@code send-deadline}. On the deadline the thread
-     * is interrupted, which closes its socket (blocking socket I/O on a virtual thread is
-     * interruptible), and the attempt counts as failed for now. The server may still have taken the
-     * message: the retry then carries the same Message-ID.
+     * Sends on a virtual thread and waits at most {@code send-deadline}. At the deadline the
+     * connection to the mail server is <b>closed</b> ({@link SendSockets}): every read and write of
+     * the send ends at once and nothing more of the message goes out. The thread is also
+     * interrupted. The attempt counts as failed for now.
+     *
+     * <p>One window stays, as in every SMTP client: if the end of the message was already sent and
+     * the deadline hits before the server's reply arrives, the server may have accepted it. The
+     * retry then sends a second mail with the same Message-ID, so the recipient can spot it
+     * (docs/case-lifecycle.md, "at least once").
      */
     private void sendWithinDeadline(MimeMessage mime) {
+        SendSockets.Send send = new SendSockets.Send();
         FutureTask<Void> task =
                 new FutureTask<>(() -> {
-                    mailSender.send(mime);
+                    sockets.bind(send);
+                    try {
+                        mailSender.send(mime);
+                    } finally {
+                        sockets.end();
+                    }
                     return null;
                 });
         Thread.ofVirtual().name("case-email").start(task);
         try {
             task.get(sendDeadline.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
+            send.closeAll();
             task.cancel(true);
             throw new DeliveryFailedException(
                     "The mail server did not finish within " + sendDeadline);
         } catch (InterruptedException e) {
+            send.closeAll();
             task.cancel(true);
             Thread.currentThread().interrupt();
             throw new DeliveryFailedException("Interrupted while sending");

@@ -74,7 +74,12 @@ The sender is never called inside a database transaction:
 
 A case is sent once even with two backend instances: an instance skips rows another one has locked, and once claimed a case is not due until its lease ends.
 One run claims a whole batch (at most `kommunfix.delivery.batch-size`, **5**) with the same lease and sends its cases one after another, so the lease must cover the whole batch: batch size × the sender's longest send (`CaseSender.maxSendTime()`, email: 60 s) must stay below the lease (5 × 60 s = 5 min < 10 min). The backend refuses to start otherwise.
-Delivery is *at least once*: if the backend stops after sending but before recording, the case is sent again when its lease ends. The message carries the case id, and an email has the same `Message-ID` (`<case-<id>@kommunfix.example>`) on every attempt, so the recipient can spot a duplicate.
+Delivery is *at least once*: a case is never lost, but in rare cases the municipality can get it **twice**. Every attempt of a case carries the same `Message-ID` (`<case-<id>@kommunfix.example>`, and the case id in the text), so the recipient can spot a duplicate. A second mail can come in two ways:
+
+1. **The backend stops after the mail server accepted the mail but before `SENT` is recorded.** The case is due again when its lease ends and is sent again.
+2. **The mail server accepted the mail, but its reply did not reach us.** The deadline (60 s), a read timeout or a lost connection can hit after the end of the message was sent and before the server's "250 OK" arrived. The attempt then counts as failed, and the retry sends the mail again. No SMTP client can close this window: once the server has received the end of the message it may deliver it, whatever happens to the connection.
+
+What cannot happen: a send that is still running in the background after we counted it as failed. At the deadline the backend **closes the connection to the mail server itself** (not only the sending thread), so not one more byte of the message goes out after it.
 Attempts are counted when they **start**, so a case that crashes the backend while it is sent still runs out of attempts instead of looping forever.
 `KOMMUNFIX_JOBS_ENABLED=false` switches the jobs off.
 Files: `cases/CaseDeliveryService.java`, `cases/DeliveryPolicy.java`, `cases/DeliveryProperties.java`, `cases/CaseJobs.java`, `cases/CaseJobsConfiguration.java`, `cases/CaseRepository.java` (`findDueForDelivery`), `backend/src/main/resources/db/migration/V4__background_delivery.sql`; proven by `CaseSubmissionConcurrencyTest`.
@@ -96,11 +101,11 @@ It goes to **MailDev** (`docker-compose.yml`, web UI <http://localhost:1080>), w
 
 Three layers keep every case away from a real municipality: the database refuses any contact address outside `kommunfix.example` (V3), the sender refuses any recipient or sender address outside it (`RecipientGuard`, a constant in code), and MailDev does not relay.
 
-Every wait is limited (Jakarta Mail waits forever by default): connect 5 s, each server reply 5 s, each write 5 s, and a hard deadline of **60 s** for a whole send (the send runs on a virtual thread that is interrupted at the deadline, which closes its socket).
+Every wait is limited (Jakarta Mail waits forever by default): connect 5 s, each server reply 5 s, each write 5 s, and a hard deadline of **60 s** for a whole send. The SMTP client gets its sockets from the backend's own socket factory (`SendSockets`), and at the deadline the backend closes the socket of that send: every read and write ends at once, whatever the sending thread is doing. The sending thread is also interrupted.
 Worst case of one send: connect 5 s + 6 replies × 5 s (greeting, EHLO, MAIL FROM, RCPT TO, DATA, end of data; the reply to QUIT is not waited for) = 35 s; writing the message gets the rest, up to the 60 s deadline.
-A send stopped at the deadline counts as a temporary failure; the server may still have taken the message, and the retry then carries the same Message-ID.
+A send stopped at the deadline counts as a temporary failure. If the end of the message had already gone out, the server may still have taken it; the retry then carries the same Message-ID (see "at least once" above).
 Only the case id and the exception type are logged; SMTP replies (which can quote the address) are never copied into a message or a log.
-Files: `notification/EmailCaseSender.java`, `notification/CaseEmail.java`, `notification/RecipientGuard.java`, `notification/EmailSenderProperties.java`, `notification/NotificationConfiguration.java`, `notification/NotificationProperties.java`; proven by `EmailCaseSenderTest`, `EmailCaseSenderSmtpStubTest` (real SMTP replies 550/451, a silent server) and `EmailDeliveryIntegrationTest` (MailDev in Testcontainers).
+Files: `notification/EmailCaseSender.java`, `notification/SendSockets.java`, `notification/CaseEmail.java`, `notification/RecipientGuard.java`, `notification/EmailSenderProperties.java`, `notification/NotificationConfiguration.java`, `notification/NotificationProperties.java`; proven by `EmailCaseSenderTest`, `EmailCaseSenderSmtpStubTest` (real SMTP replies 550/451, a silent server, the deadline closing the connection), `SendSocketsTest` and `EmailDeliveryIntegrationTest` (MailDev in Testcontainers).
 
 ### Old drafts are deleted — BUILT
 
@@ -146,6 +151,7 @@ Files: `cases/DraftCleanupService.java`, `cases/CleanupProperties.java`, `cases/
 |----------|---------|
 | How long an unapproved draft is kept | **24 hours** for anonymous reporters (decided 2026-12-09). Longer limits for logged-in users come with Block E. |
 | How many automatic retries, and over how long | **5 attempts**, pauses 1 min, 5 min, 30 min, 2 h (decided 2026-12-09). |
+| What happens on a permanent delivery error (SMTP 5xx to the recipient or the message, an invalid message, a missing image, an address outside the test domain) | **Straight to `NEEDS_ATTENTION`**, without the remaining retries; the failed attempt stays in the history (decided 2026-12-13). Every other error keeps the normal retries. |
 | Whether the manual 3-attempt limit stays once retries are automatic | **Removed**, together with `POST /api/cases/{id}/retry` (decided 2026-12-09). |
 | How long a sent case is kept | Open: e.g. 6 or 12 months; may depend on what the municipalities need. |
 | Who counts as staff, and how they log in | Open: comes with login (Block E). |
