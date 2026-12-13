@@ -315,13 +315,33 @@ those got the municipality at their position, and one at a position in no munici
 Such a case cannot be delivered: the background job moves it to `NEEDS_ATTENTION`
 ([case-lifecycle.md](case-lifecycle.md)).
 
-## The simulated recipient
+## Sending: simulated or email to a test mailbox
 
-There is no real email yet. Each case is addressed to its municipality's contact address from the
-registry; today every one is a placeholder (`kommun-1480@kommunfix.example`), and the database
-refuses real addresses ([api-municipalities.md](api-municipalities.md#storage)).
-`SimulatedCaseSender` (`se.kommunfix.notification`) "delivers" a case by writing one log line with
-the case id only, never the case content or the address:
+Each case is addressed to its municipality's contact address from the registry; today every one is
+a placeholder (`kommun-1480@kommunfix.example`), and the database refuses real addresses
+([api-municipalities.md](api-municipalities.md#storage)). `NOTIFICATION_SENDER` chooses the sender:
+
+| Property | Environment variable | Default |
+|----------|---------------------|---------|
+| `kommunfix.notification.sender` | `NOTIFICATION_SENDER` | `simulated` (tests always use it); `.env.example` and docker compose set `email` |
+
+**Email** (`EmailCaseSender`): a plain-text email with the stored JPEG attached goes to the MailDev
+test mailbox (`docker compose up -d`, then read it at <http://localhost:1080>). MailDev never
+relays, and the sender refuses any address outside `kommunfix.example`. Same `Message-ID`
+(`<case-<id>@kommunfix.example>`) on every attempt. An SMTP 5xx reply to the recipient or the
+message, or a missing image, is a permanent error: the case goes straight to `NEEDS_ATTENTION`
+([case-lifecycle.md](case-lifecycle.md)).
+
+| Property | Environment variable | Default |
+|----------|---------------------|---------|
+| `kommunfix.notification.email.host` | `MAIL_HOST` | `localhost` (`maildev` in docker compose) |
+| `kommunfix.notification.email.port` | `MAIL_PORT` | `1025` (MailDev) |
+| `kommunfix.notification.email.from` | | `noreply@kommunfix.example` (must be under `kommunfix.example`) |
+| `kommunfix.notification.email.connect-timeout` / `read-timeout` / `write-timeout` | | `5s` each |
+| `kommunfix.notification.email.send-deadline` | | `60s`: a whole send; must be at least connect + read timeout |
+
+**Simulated** (`SimulatedCaseSender`): "delivers" a case by writing one log line with the case id
+only, never the case content or the address:
 
 ```
 Case 870fd6b4-… delivered (simulated, nothing was sent)
@@ -331,9 +351,7 @@ Case 870fd6b4-… delivered (simulated, nothing was sent)
 |----------|---------------------|---------|
 | `kommunfix.notification.simulated.fail-deliveries` | `NOTIFICATION_SIMULATE_FAILURE` | `false`; `true` makes every delivery fail, to try `DELIVERY_FAILED`, the automatic retries and `NEEDS_ATTENTION` |
 
-A real sender will be a second `CaseSender` implementation; the recipient already comes from the
-municipality registry, so the case API does not change for that. The earlier setting
-`NOTIFICATION_RECIPIENT` no longer exists.
+The earlier setting `NOTIFICATION_RECIPIENT` no longer exists.
 
 ## Background jobs
 

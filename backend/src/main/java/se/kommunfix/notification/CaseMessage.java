@@ -10,12 +10,14 @@ import java.util.UUID;
  *
  * @param recipient the municipality's contact address from the registry (a placeholder under
  *     kommunfix.example for now)
+ * @param municipalityName the municipality's name, e.g. "Göteborg"
  * @param category Swedish category name, e.g. "Gatubelysning"
  * @param imageKey key of the case's image in private storage
  */
 public record CaseMessage(
         UUID caseId,
         String recipient,
+        String municipalityName,
         String title,
         String category,
         String description,
