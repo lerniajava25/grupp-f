@@ -62,6 +62,8 @@ public class SecurityConfiguration {
                                         "/api/auth/login",
                                         "/api/auth/logout")
                                 .permitAll()
+                                .requestMatchers(HttpMethod.GET, "/api/me/cases")
+                                .hasRole(Role.CITIZEN.name())
                                 .requestMatchers(HttpMethod.GET, "/api/me")
                                 .authenticated()
                                 // Everything that existed before login, as before.

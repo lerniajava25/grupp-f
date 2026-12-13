@@ -3,6 +3,7 @@ package se.kommunfix.cases;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -84,6 +85,7 @@ class CaseSubmissionConcurrencyTest {
     @Autowired private MunicipalityService municipalities;
 
     private UUID submittedCase() {
+        String key = CaseKey.generate();
         Case draft =
                 new Case(
                         "Trasig gatlykta",
@@ -94,10 +96,11 @@ class CaseSubmissionConcurrencyTest {
                         UUID.randomUUID(),
                         municipalities.findAt(57.7066, 11.9668).orElseThrow(),
                         new Reporter("Anna", "Andersson", "anna.andersson@example.se", null, null));
+        draft.protectWithKeyHash(CaseKey.hash(key));
         // A case is submitted only by a reporter with a verified address.
         draft.markReporterVerified();
         UUID id = repository.save(draft).getId();
-        submission.submit(id);
+        submission.submit(id, CaseProof.anonymous(List.of(key)));
         return id;
     }
 

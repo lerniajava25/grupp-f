@@ -26,6 +26,8 @@ import se.kommunfix.municipality.MunicipalityService;
 class CaseServiceTest {
 
     private static final String IMAGE_KEY = "00000000-0000-4000-8000-000000000001";
+    private static final String KEY = CaseKey.generate();
+    private static final CaseProof ANONYMOUS = CaseProof.anonymous(List.of());
 
     private final CaseRepository repository = mock(CaseRepository.class);
     private final MunicipalityService municipalities = mock(MunicipalityService.class);
@@ -57,7 +59,7 @@ class CaseServiceTest {
         when(repository.save(any(Case.class))).thenAnswer(call -> call.getArgument(0));
         Instant before = Instant.now();
 
-        CaseResponse response = service.create(request("Gatubelysning"));
+        CaseResponse response = service.create(request("Gatubelysning"), ANONYMOUS).response();
 
         ArgumentCaptor<Case> saved = ArgumentCaptor.forClass(Case.class);
         verify(repository).save(saved.capture());
@@ -80,7 +82,7 @@ class CaseServiceTest {
     void unknownCategoryIsRejectedAndNothingIsSaved() {
         goteborgAtThePosition();
 
-        assertThatThrownBy(() -> service.create(request("Rymdskrot")))
+        assertThatThrownBy(() -> service.create(request("Rymdskrot"), ANONYMOUS))
                 .isInstanceOf(UnknownCategoryException.class);
 
         verify(repository, never()).save(any(Case.class));
@@ -90,7 +92,7 @@ class CaseServiceTest {
     void aPositionInNoMunicipalityIsRejectedAndNothingIsSaved() {
         when(municipalities.findAt(57.7066, 11.9668)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.create(request("Gatubelysning")))
+        assertThatThrownBy(() -> service.create(request("Gatubelysning"), ANONYMOUS))
                 .isInstanceOf(PositionOutsideMunicipalityException.class)
                 .extracting(e -> ((PositionOutsideMunicipalityException) e).fields())
                 .isEqualTo(List.of("latitude", "longitude"));
@@ -102,7 +104,7 @@ class CaseServiceTest {
     void anUnknownCategoryInNoMunicipalityNamesAllThreeFields() {
         when(municipalities.findAt(57.7066, 11.9668)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.create(request("Rymdskrot")))
+        assertThatThrownBy(() -> service.create(request("Rymdskrot"), ANONYMOUS))
                 .isInstanceOf(PositionOutsideMunicipalityException.class)
                 .extracting(e -> ((PositionOutsideMunicipalityException) e).fields())
                 .isEqualTo(List.of("category", "latitude", "longitude"));
@@ -118,10 +120,11 @@ class CaseServiceTest {
                         59.3293,
                         18.0686,
                         UUID.fromString(IMAGE_KEY));
+        stored.protectWithKeyHash(CaseKey.hash(KEY));
         UUID id = UUID.randomUUID();
         when(repository.findById(id)).thenReturn(Optional.of(stored));
 
-        CaseResponse response = service.get(id);
+        CaseResponse response = service.get(id, CaseProof.anonymous(List.of(KEY)));
 
         assertThat(response.title()).isEqualTo("Klotter");
         assertThat(response.category()).isEqualTo(Category.GRAFFITI);
@@ -134,6 +137,7 @@ class CaseServiceTest {
         UUID id = UUID.randomUUID();
         when(repository.findById(id)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.get(id)).isInstanceOf(CaseNotFoundException.class);
+        assertThatThrownBy(() -> service.get(id, CaseProof.anonymous(List.of(KEY))))
+                .isInstanceOf(CaseNotFoundException.class);
     }
 }

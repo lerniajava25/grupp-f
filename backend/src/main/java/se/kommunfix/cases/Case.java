@@ -102,6 +102,16 @@ public class Case {
     @Column(length = 32)
     private String roadNumber;
 
+    /**
+     * The owning account (column {@code owner_id}, migration V8): set for a case a logged-in
+     * citizen reports. A case has an owner or a key hash, never both; a case from before V8 has
+     * neither.
+     */
+    private UUID ownerId;
+
+    /** SHA-256 of the anonymous reporter's case key (column {@code key_hash}, migration V8). */
+    private byte[] keyHash;
+
     /** The history, oldest first. Saved together with the case (cascade). */
     @OneToMany(mappedBy = "reportedCase", cascade = CascadeType.ALL)
     @OrderBy("occurredAt ASC, id ASC")
@@ -282,6 +292,42 @@ public class Case {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    /** The owning account's id; null for an anonymous case. */
+    public UUID getOwnerId() {
+        return ownerId;
+    }
+
+    /** A copy of the key hash; null for an owned case. Read only by {@link CaseAccess}. */
+    byte[] keyHash() {
+        return keyHash == null ? null : keyHash.clone();
+    }
+
+    /**
+     * The case belongs to this account (set once, at creation).
+     *
+     * @throws IllegalStateException if the case already has an owner or a key
+     */
+    void ownBy(UUID owner) {
+        requireNoProofYet();
+        this.ownerId = owner;
+    }
+
+    /**
+     * The case is opened with the key whose SHA-256 this is (set once, at creation).
+     *
+     * @throws IllegalStateException if the case already has an owner or a key
+     */
+    void protectWithKeyHash(byte[] hash) {
+        requireNoProofYet();
+        this.keyHash = hash.clone();
+    }
+
+    private void requireNoProofYet() {
+        if (ownerId != null || keyHash != null) {
+            throw new IllegalStateException("A case gets its owner or key once, at creation.");
+        }
     }
 
     /** The history, oldest first. Read-only: events are only added by the methods below. */

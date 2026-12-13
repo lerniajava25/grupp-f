@@ -92,9 +92,13 @@ class CaseSubmitGuardTest {
         CaseRepository repository = mock(CaseRepository.class);
         UUID id = UUID.randomUUID();
         Case reported = caseIn(CaseStatus.NEEDS_ATTENTION);
+        String key = CaseKey.generate();
+        reported.protectWithKeyHash(CaseKey.hash(key));
         when(repository.findLockedById(id)).thenReturn(Optional.of(reported));
 
-        assertThatThrownBy(() -> new CaseSubmissionService(repository).submit(id))
+        assertThatThrownBy(() ->
+                        new CaseSubmissionService(repository)
+                                .submit(id, CaseProof.anonymous(List.of(key))))
                 .isInstanceOfSatisfying(
                         IllegalStatusChangeException.class,
                         e -> assertThat(e.current()).isEqualTo(CaseStatus.NEEDS_ATTENTION));

@@ -30,13 +30,16 @@ public class CaseSubmissionService {
     /**
      * DRAFT → SUBMITTED, due for delivery now.
      *
-     * @throws CaseNotFoundException if there is no case with this id
+     * @throws CaseNotFoundException if there is no case with this id, or the proof does not open it
      * @throws IllegalStatusChangeException if the case is not a DRAFT
      * @throws ReporterNotVerifiedException if the reporter's email address is not verified
      */
     @Transactional
-    public CaseResponse submit(UUID id) {
-        Case reported = repository.findLockedById(id).orElseThrow(CaseNotFoundException::new);
+    public CaseResponse submit(UUID id, CaseProof proof) {
+        Case reported =
+                CaseAccess.require(
+                        repository.findLockedById(id).orElseThrow(CaseNotFoundException::new),
+                        proof);
         if (reported.getStatus() == CaseStatus.DRAFT && !reported.isReporterVerified()) {
             throw new ReporterNotVerifiedException();
         }
