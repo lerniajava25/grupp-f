@@ -30,6 +30,7 @@ DRAFT ──submit──▶ SUBMITTED ──delivered──▶ SENT
    (SUBMITTED ── every attempt started, none reported back ──▶ NEEDS_ATTENTION)
    (SUBMITTED / DELIVERY_FAILED ── no municipality, so no recipient ──▶ NEEDS_ATTENTION)
    (SUBMITTED / DELIVERY_FAILED ── permanent error, e.g. address rejected ──▶ NEEDS_ATTENTION)
+                                   NEEDS_ATTENTION ── staff "send again" ──▶ SUBMITTED
 ```
 
 | Status | Meaning |
@@ -41,8 +42,16 @@ DRAFT ──submit──▶ SUBMITTED ──delivered──▶ SENT
 | `NEEDS_ATTENTION` | All automatic attempts failed, an attempt failed with a permanent error, or the case has no municipality to send it to. A person has to act. Never deleted automatically. |
 
 All allowed changes are defined in one place. Any other change is refused with `409` and changes nothing.
-`NEEDS_ATTENTION` has no way out yet: staff "send again" (`NEEDS_ATTENTION → SUBMITTED`) comes with Block E.
-Files: `cases/CaseStatus.java` (`canChangeTo`), `cases/Case.java` (`changeStatusTo`).
+`NEEDS_ATTENTION → SUBMITTED` is allowed, but only through staff "send again" (below): the reporter's submit accepts only a `DRAFT` (`Case.submit`), so a reporter can never send a case again.
+Files: `cases/CaseStatus.java` (`canChangeTo`), `cases/Case.java` (`changeStatusTo`, `submit`, `resend`).
+
+### Staff "send again" — BUILT
+
+Staff see every `NEEDS_ATTENTION` case, oldest first, in `GET /api/staff/cases/needs-attention`, with the reason: `DELIVERY_GAVE_UP` or `NO_MUNICIPALITY`.
+`POST /api/staff/cases/{id}/resend` makes the case `SUBMITTED`, due at once, with the full delivery schedule again (the attempt count starts over, D3); the background delivery then takes it as any submitted case.
+A case without a municipality is refused with `409` and `reason: NO_MUNICIPALITY` (D4): it would only come straight back.
+A case that does not need attention (also after a second click) is refused with `409` and its `currentStatus`.
+Files: `cases/StaffCaseService.java`, `cases/StaffCaseController.java`, `cases/Case.java` (`resend`).
 
 ### History — BUILT
 
@@ -143,7 +152,7 @@ Files: `cases/DraftCleanupService.java`, `cases/CleanupProperties.java`, `cases/
 
 | Gap | Effect |
 |-----|--------|
-| **A `NEEDS_ATTENTION` case can only be fixed by a developer.** | Until the staff list (Block E), the ERROR log line is the only signal, and moving the case on needs database access. A known, temporary dead end. |
+| **A `NEEDS_ATTENTION` case without a municipality cannot be moved on.** | Staff can see it, but "send again" is refused until it has a municipality, and choosing one is not built. Only possible for a case from before migration V6. |
 | **Uploaded images that never became a case are never deleted.** | `POST /api/images/analyze` stores the image before a case exists. If no case is created, nothing points to the image and the draft clean-up cannot find it. |
 | **Sent cases are kept forever.** | GDPR: keep personal data no longer than needed. Since V7 that includes the reporter's name, email, phone and address ([security.md](security.md#personal-data-gdpr)). |
 | **A guest cannot submit without code mails.** | With `NOTIFICATION_SENDER=simulated` no code mail is sent, so a guest's case stays a draft and is deleted after 24 hours. Run with `email` and MailDev. |
@@ -152,8 +161,7 @@ Files: `cases/DraftCleanupService.java`, `cases/CleanupProperties.java`, `cases/
 
 | Change | What it means | Status | Planned in |
 |--------|---------------|--------|------------|
-| **Staff list with "send again"** | `NEEDS_ATTENTION` cases appear in a protected list for staff with a "send again" button (`NEEDS_ATTENTION → SUBMITTED`). | PLANNED | Block E |
-| **Longer draft time for logged-in users** | A logged-in user may come back to a draft, so it can be kept longer than 24 hours. | PLANNED | Block E |
+| **Longer draft time for logged-in users** | A logged-in user may come back to a draft (`GET /api/me/cases`), so it can be kept longer than 24 hours. Not in Block E (D11). | PLANNED | Later block |
 | **Sent cases are kept for a set time, then removed** | Removing a case also removes its history (`ON DELETE CASCADE` in V2 already does this) and its image. | PLANNED | Delivery block |
 | **Email to real municipalities** | A real mail relay (TLS, credentials only in `.env`) and real contact addresses (a new, approved migration; and a code change to `RecipientGuard`). | PLANNED | Deployment, after the municipalities agree |
 | **Orphan images are deleted** | A bucket sweep or a Garage lifecycle rule for uploaded images that never became a case. | PLANNED | Storage owner (AI / integration / CI/CD area) |
@@ -165,13 +173,13 @@ Files: `cases/DraftCleanupService.java`, `cases/CleanupProperties.java`, `cases/
 |--------------------|----------------------|----------------|
 | **Draft never approved** — the user started a report and left. | The **user's** choice. Not an error. | Deleted with its image after 24 hours. No one is alerted. BUILT. |
 | **Delivery failed for now** — mail server down, network error. | **Ours.** The user did everything right. | Retried automatically in the background. The user sees "received" the whole time. BUILT. |
-| **Can never be delivered** — wrong address, rejected by the recipient, all retries used. | **Ours, by a person.** A machine cannot fix it. | Own status (`NEEDS_ATTENTION`) and an error log line for monitoring; a permanent error skips the remaining retries: BUILT. Staff list with "send again": PLANNED (Block E). Never deleted without a person deciding. |
+| **Can never be delivered** — wrong address, rejected by the recipient, all retries used. | **Ours, by a person.** A machine cannot fix it. | Own status (`NEEDS_ATTENTION`) and an error log line for monitoring; a permanent error skips the remaining retries: BUILT. Staff list with "send again": BUILT. Never deleted without a person deciding. |
 
 ## 5. Decisions
 
 | Decision | Outcome |
 |----------|---------|
-| How long an unapproved draft is kept | **24 hours** for anonymous reporters (decided 2026-12-09). Longer limits for logged-in users come with Block E. |
+| How long an unapproved draft is kept | **24 hours** for anonymous reporters (decided 2026-12-09). Longer limits for logged-in users are not in Block E (D11). |
 | How many automatic retries, and over how long | **5 attempts**, pauses 1 min, 5 min, 30 min, 2 h (decided 2026-12-09). |
 | What happens on a permanent delivery error (SMTP 5xx to the recipient or the message, an invalid message, a missing image, an address outside the test domain) | **Straight to `NEEDS_ATTENTION`**, without the remaining retries; the failed attempt stays in the history (decided 2026-12-13). Every other error keeps the normal retries. |
 | Whether the manual 3-attempt limit stays once retries are automatic | **Removed**, together with `POST /api/cases/{id}/retry` (decided 2026-12-09). |
