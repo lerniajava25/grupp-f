@@ -311,6 +311,20 @@ public class Case {
     }
 
     /**
+     * The reporter approves a DRAFT: SUBMITTED, due for delivery at once. Only a draft, even where
+     * {@link CaseStatus#canChangeTo} allows more: sending a NEEDS_ATTENTION case again is a staff
+     * action, never the reporter's submit (docs/case-lifecycle.md).
+     *
+     * @throws IllegalStatusChangeException if the case is not a DRAFT (nothing changes)
+     */
+    public void submit() {
+        if (status != CaseStatus.DRAFT) {
+            throw new IllegalStatusChangeException(status, CaseStatus.SUBMITTED);
+        }
+        changeStatusTo(CaseStatus.SUBMITTED);
+    }
+
+    /**
      * A delivery attempt failed. A SUBMITTED case becomes DELIVERY_FAILED; a case that is already
      * DELIVERY_FAILED keeps its status and gets another DELIVERY_FAILED event, so every attempt
      * shows in the history.

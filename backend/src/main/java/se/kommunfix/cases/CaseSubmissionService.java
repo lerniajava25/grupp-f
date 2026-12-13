@@ -7,8 +7,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Approves (submits) a draft case. Nothing is sent here: the case becomes SUBMITTED and due for
  * delivery at once, and {@link CaseDeliveryService} sends it in the background, retrying by itself.
- * The status change goes through {@link Case#changeStatusTo}, so the rules of {@link CaseStatus}
- * apply and the history is written.
+ * The status change goes through {@link Case#submit}, which accepts only a DRAFT (whatever {@link
+ * CaseStatus} allows) and writes the history.
  *
  * <p>The transaction starts by locking the case's row ({@link CaseRepository#findLockedById}), so
  * two submits of the same case run one after the other and the second one is refused (409). That
@@ -40,7 +40,7 @@ public class CaseSubmissionService {
         if (reported.getStatus() == CaseStatus.DRAFT && !reported.isReporterVerified()) {
             throw new ReporterNotVerifiedException();
         }
-        reported.changeStatusTo(CaseStatus.SUBMITTED);
+        reported.submit();
         return CaseResponse.from(reported);
     }
 
@@ -59,7 +59,7 @@ public class CaseSubmissionService {
             throw new IllegalStatusChangeException(reported.getStatus(), CaseStatus.SUBMITTED);
         }
         reported.markReporterVerified();
-        reported.changeStatusTo(CaseStatus.SUBMITTED);
+        reported.submit();
         return CaseResponse.from(reported);
     }
 }
