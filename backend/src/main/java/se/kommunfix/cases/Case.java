@@ -371,6 +371,26 @@ public class Case {
     }
 
     /**
+     * Staff send a NEEDS_ATTENTION case again: SUBMITTED, due for delivery at once, with the full
+     * delivery schedule again (the attempt count starts over, D3). Only staff call this ({@link
+     * StaffCaseService}); the reporter's {@link #submit} never does.
+     *
+     * @throws IllegalStatusChangeException if the case does not need attention (nothing changes)
+     * @throws NoMunicipalityException if the case has no municipality to send it to (D4; it would
+     *     only come straight back; nothing changes)
+     */
+    public void resend() {
+        if (status != CaseStatus.NEEDS_ATTENTION) {
+            throw new IllegalStatusChangeException(status, CaseStatus.SUBMITTED);
+        }
+        if (municipality == null) {
+            throw new NoMunicipalityException();
+        }
+        changeStatusTo(CaseStatus.SUBMITTED);
+        attemptsStarted = 0;
+    }
+
+    /**
      * A delivery attempt failed. A SUBMITTED case becomes DELIVERY_FAILED; a case that is already
      * DELIVERY_FAILED keeps its status and gets another DELIVERY_FAILED event, so every attempt
      * shows in the history.
