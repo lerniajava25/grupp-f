@@ -94,11 +94,13 @@ More detail, including the development rules, is in [AGENTS.md](AGENTS.md).
 - Municipality lookup from boundaries in PostGIS
 - User approves → case sent by email to a **test mailbox** (MailDev) or to a **simulated recipient**
 - Case saved with status history
+- Reporting without an account (a case key in an HttpOnly cookie), or with an account and
+  "my cases"; staff list of cases that need attention, with "send again"
+  ([docs/api-accounts.md](docs/api-accounts.md))
 
 **Later**
 
 - Real email/API delivery to municipalities, per-municipality routing
-- Logged-in "my cases" with status updates
 - Municipality-side view to receive and update cases
 - Duplicate detection (same problem reported nearby)
 - Multiple images per case, accessibility improvements, multiple languages
@@ -216,6 +218,26 @@ The IntelliJ **Backend** run configuration loads `.env` from the repository root
 `GEMINI_MODEL`/`GEMINI_FALLBACK_MODEL`. Environment variables still win over `.env`. Values in `.env` must not be quoted.
 
 Stop services with `docker compose down` (add `-v` to wipe all local data).
+
+### Staff account and cookies
+
+Staff accounts are never created through the API. To get one locally, set both values in `.env`
+before starting the backend (never commit them):
+
+```properties
+KOMMUNFIX_STAFF_EMAIL=handlaggare@kommun.example
+KOMMUNFIX_STAFF_PASSWORD=<12-64 characters>
+```
+
+At startup the backend creates the STAFF account if the email has no account (log line `Staff
+account created`). An existing staff account is left unchanged, so changing the password here later
+does nothing. Both empty: no staff account. Only one set, a password outside 12–64 characters, or
+an email that belongs to a citizen: the backend does not start, and says why without showing the
+values.
+
+All cookies are `Secure` by default (`KOMMUNFIX_COOKIE_SECURE=true`). Chrome and Firefox accept that
+on `http://localhost`; for a browser that does not, set `KOMMUNFIX_COOKIE_SECURE=false` locally.
+Never in production.
 
 ### AI analysis with Gemini (GDPR)
 

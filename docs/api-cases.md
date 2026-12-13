@@ -3,14 +3,18 @@
 A case is one reported problem: title, description, category, position and the stored image. In
 this version a case can be **created**, **read by id** and **approved** (submit), and its
 **history** can be read. After submit the backend **delivers it in the background** and retries by
-itself; the user never has to act. There is no list, editing of drafts or delete endpoint yet, and
-no owner (that comes with login). A draft that is not submitted within 24 hours is deleted
-together with its image ([case-lifecycle.md](case-lifecycle.md)).
+itself; the user never has to act. A case opens only for its reporter: an anonymous reporter
+through the **case key** cookie, a logged-in citizen through the account that owns it ([who may
+open a case](#who-may-open-a-case)). A citizen can list their own cases, and staff can list the
+cases that need attention and send them again. There is no editing of drafts or delete endpoint
+yet. A draft that is not submitted within 24 hours is deleted together with its image
+([case-lifecycle.md](case-lifecycle.md)). Accounts and login: [api-accounts.md](api-accounts.md).
 
 Implementation: `se.kommunfix.cases` (`CaseController` → `CaseService`, `CaseSubmissionController`
 → `CaseSubmissionService` → `CaseRepository`; the background job `CaseJobs` → `CaseDeliveryService`
 and `DraftCleanupService`), stored in the PostgreSQL tables `cases` (Flyway migrations
-`V1__create_cases.sql`, `V4__background_delivery.sql`, `V6__case_municipality.sql`) and
+`V1__create_cases.sql`, `V4__background_delivery.sql`, `V6__case_municipality.sql`,
+`V8__case_owner_and_key.sql`) and
 `case_events` (`V2__create_case_events.sql`). Every new case belongs to the **municipality at its
 position**, found in the municipality registry (`se.kommunfix.municipality`,
 [api-municipalities.md](api-municipalities.md)), and is sent to that municipality's contact
@@ -49,6 +53,27 @@ to do anything, and there is nothing to press.
 | `DELIVERY_FAILED` | Received; delivery is delayed and retried automatically. | Mottaget. Leveransen till kommunen dröjer, och vi försöker igen automatiskt. |
 | `SENT` | Delivered to the municipality. | Skickat till kommunen |
 | `NEEDS_ATTENTION` | Received; staff handle the delivery by hand. | Mottaget. Vi hanterar leveransen manuellt. |
+
+## Who may open a case
+
+| Who creates the case | The case gets | Opened later by |
+|----------------------|---------------|-----------------|
+| Anyone without an account (or staff, D10) | a **case key**, once, in the `Set-Cookie` of the `201` | the browser that holds the key |
+| A logged-in citizen | an **owner**: the account; no key | that account, after logging in |
+
+The key cookie is `KF_CASE_KEY`, `HttpOnly` (scripts cannot read it), `SameSite=Strict`, `Secure`,
+`Path=/api/cases/{id}` (it goes only with requests for that case) and lives 30 days. The browser
+sends it by itself: the frontend does nothing with it, and must call the API on the same site
+(`fetch` with `credentials: "same-origin"`, the default). Only the key's SHA-256 is stored.
+
+`GET /api/cases/{id}`, `GET /api/cases/{id}/events` and `POST /api/cases/{id}/submit` answer
+**`404 Ärendet finns inte`** to anyone else, exactly as for an unknown id, so an answer never shows
+that a case exists. A lost key (cookies cleared, another device) is a lost case; logging in before
+reporting avoids that. Staff do not open cases here (D9), and a case created before V8 has neither
+key nor owner and opens for no one. Rules and threats: [security.md](security.md) §4.
+
+A request that carries a session (logged in) and is not `GET` needs the CSRF token
+([api-accounts.md](api-accounts.md#csrf-token)); anonymous requests do not.
 
 ## `POST /api/cases`
 
@@ -90,10 +115,13 @@ municipality (abroad, or the open sea outside the territorial sea) is refused wi
 ### Response `201 Created`
 
 `Location: /api/cases/{id}` and the case as the body (see [the case object](#the-case-object)).
+Without a login also `Set-Cookie: KF_CASE_KEY=…; Path=/api/cases/{id}; Max-Age=2592000; Secure;
+HttpOnly; SameSite=Strict`. The body is the same either way.
 
 ## `GET /api/cases/{id}`
 
-Returns one case. `200 OK` with [the case object](#the-case-object).
+Returns one case. `200 OK` with [the case object](#the-case-object); `404` without the key or
+the owning login.
 
 ## `POST /api/cases/{id}/submit`
 
@@ -127,6 +155,44 @@ The case's history, oldest first: one row when it was created and one for every 
 
 `occurredAt` is an ISO-8601 instant in UTC, microsecond precision. `404` for an unknown id, `400`
 for an id that is not a UUID.
+
+## `GET /api/me/cases`
+
+The logged-in citizen's own cases, newest first: an array of [case objects](#the-case-object).
+`401 Inte inloggad` without a login, `403 Åtkomst nekad` for staff. Cases reported anonymously,
+even by the same person, are not in it.
+
+## `GET /api/staff/cases/needs-attention`
+
+STAFF only (`401` without a login, `403` for a citizen). Every `NEEDS_ATTENTION` case, oldest
+first, with only what staff need to decide (no description, position or image):
+
+```json
+[
+  {
+    "id": "870fd6b4-b2e4-4cc6-baaf-03ba1d8c290c",
+    "title": "Trasig gatlykta",
+    "category": "Gatubelysning",
+    "municipality": { "code": "1480", "name": "Göteborg" },
+    "createdAt": "2026-12-06T10:00:00.123456Z",
+    "attemptsStarted": 5,
+    "lastEventAt": "2026-12-06T12:41:12.000412Z",
+    "reason": "DELIVERY_GAVE_UP"
+  }
+]
+```
+
+`reason` is `DELIVERY_GAVE_UP` (every automatic attempt failed) or `NO_MUNICIPALITY` (no
+recipient; `municipality` is then `null`). `lastEventAt` is when the case last changed status.
+
+## `POST /api/staff/cases/{id}/resend`
+
+STAFF only, with the CSRF token. "Skicka igen": the case becomes `SUBMITTED`, due at once, with all
+five automatic attempts again; the background delivery then sends it as any submitted case.
+`200 OK` with [the case object](#the-case-object). `404` for an unknown id. `409 Otillåten
+statusändring` with `currentStatus` if the case does not need attention (also after a second
+click: pressing again is safe). `409 Ärendet kan inte skickas igen` with `"reason":
+"NO_MUNICIPALITY"` for a case without a municipality.
 
 ## The case object
 
@@ -248,6 +314,19 @@ same thing).
 }
 ```
 
+```json
+{
+  "title": "Ärendet kan inte skickas igen",
+  "status": 409,
+  "detail": "The case has no municipality to send it to.",
+  "instance": "/api/staff/cases/870fd6b4-b2e4-4cc6-baaf-03ba1d8c290c/resend",
+  "reason": "NO_MUNICIPALITY"
+}
+```
+
+`401 Inte inloggad`, `403 Åtkomst nekad` and `403 Säkerhetstoken saknas` come from the security
+layer: [api-accounts.md](api-accounts.md#errors).
+
 `instance` is the request path, except for `Ogiltigt id`, where the path is not a valid id and is
 therefore not echoed (`/api/cases` instead). There is no `type` field, which in RFC 7807 means
 `about:blank`: the `title` and `status` say everything.
@@ -258,11 +337,13 @@ Requests that Spring rejects before they reach the case API, such as a wrong `Co
 
 ## Examples
 
-Start the database and the backend first (README, "From the command line").
+Start the database and the backend first (README, "From the command line"). `curl` keeps the case
+key in a cookie jar (`-c` saves, `-b` sends), as a browser does. The cookie is `Secure`; curl
+sends it to `localhost` over plain HTTP, as browsers do.
 
 ```bash
-# Create a case (201, Location header)
-curl -sS -i -X POST http://localhost:8080/api/cases \
+# Create a case (201, Location header; the key goes into jar.txt)
+curl -sS -i -c jar.txt -X POST http://localhost:8080/api/cases \
   -H 'Content-Type: application/json' \
   -d '{"title":"Trasig gatlykta","category":"Gatubelysning",
        "description":"Lyktan vid gångvägen lyser inte.",
@@ -270,23 +351,27 @@ curl -sS -i -X POST http://localhost:8080/api/cases \
        "imageKey":"00000000-0000-4000-8000-000000000001"}'
 
 # Read it back (use the id from the Location header)
+curl -sS -b jar.txt http://localhost:8080/api/cases/<id>
+
+# Without the key it is 404, as for an unknown id
 curl -sS http://localhost:8080/api/cases/<id>
 
 # Approve it (200, "status": "SUBMITTED"); within 30 seconds the background job sends it
-curl -sS -X POST http://localhost:8080/api/cases/<id>/submit
+curl -sS -b jar.txt -X POST http://localhost:8080/api/cases/<id>/submit
 
 # Read it again: "status": "SENT"
-curl -sS http://localhost:8080/api/cases/<id>
+curl -sS -b jar.txt http://localhost:8080/api/cases/<id>
 
 # Its history
-curl -sS http://localhost:8080/api/cases/<id>/events
+curl -sS -b jar.txt http://localhost:8080/api/cases/<id>/events
 
 # Submitting again is 409 "Otillåten statusändring"
-curl -sS -X POST http://localhost:8080/api/cases/<id>/submit
+curl -sS -b jar.txt -X POST http://localhost:8080/api/cases/<id>/submit
 
 # To see DELIVERY_FAILED and the automatic retries, start the backend with
 # NOTIFICATION_SIMULATE_FAILURE=true and read the case and its history now and then; after the
-# fifth failed attempt (about 2 h 36 min) it is NEEDS_ATTENTION.
+# fifth failed attempt (about 2 h 36 min) it is NEEDS_ATTENTION. Staff then see it in
+# GET /api/staff/cases/needs-attention and send it again (login: api-accounts.md).
 
 # 400 with the invalid fields
 curl -sS -X POST http://localhost:8080/api/cases \
@@ -314,6 +399,11 @@ key to `municipalities` with an index. It may be empty only for a case created b
 those got the municipality at their position, and one at a position in no municipality kept none.
 Such a case cannot be delivered: the background job moves it to `NEEDS_ATTENTION`
 ([case-lifecycle.md](case-lifecycle.md)).
+
+V8 (`V8__case_owner_and_key.sql`) added `owner_id` (the owning account, a foreign key to `users`
+with an index) and `key_hash` (the SHA-256 of the case key, 32 bytes). The database allows at most
+one of them on a case. Cases from before V8 have neither. An index on `NEEDS_ATTENTION` cases serves
+the staff list.
 
 ## Sending: simulated or email to a test mailbox
 
@@ -373,7 +463,9 @@ How a case is sent once even with two backend instances, and why delivery is *at
 
 - Delivery is at least once: if the backend stops after a delivery but before it is recorded, the
   case is sent again when its 10-minute lease ends ([case-lifecycle.md](case-lifecycle.md)).
-- A `NEEDS_ATTENTION` case cannot be sent again through the API yet; the staff list comes with
-  login.
-- There is no owner check yet: anyone who knows a case id can submit it or read it and its
-  history. That comes with login.
+- A `NEEDS_ATTENTION` case without a municipality cannot be moved on: "send again" refuses it and
+  choosing a municipality is not built.
+- A case reported anonymously cannot be moved into an account later, and a lost key is a lost
+  case (security.md §6).
+- The `imageKey` of a new case is checked only for its format, not that the reporter uploaded it
+  (security.md §3).

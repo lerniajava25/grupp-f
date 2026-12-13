@@ -91,6 +91,9 @@ services:
       NOTIFICATION_SENDER: ${NOTIFICATION_SENDER:-email}
       MAIL_HOST: maildev
       MAIL_PORT: 1025
+      # The first staff account (README "Staff account and cookies"); both empty: none.
+      KOMMUNFIX_STAFF_EMAIL: ${KOMMUNFIX_STAFF_EMAIL:-}
+      KOMMUNFIX_STAFF_PASSWORD: ${KOMMUNFIX_STAFF_PASSWORD:-}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     depends_on:
