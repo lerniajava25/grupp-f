@@ -166,11 +166,11 @@ class EmailCaseSenderTest {
             }
         }
         assertThat(text).contains("Kommun: Göteborg").contains("Lyktan utanför Storgatan 1");
-        assertThat(attachment).isNotNull();
-        assertThat(attachment.getFileName())
+        BodyPart image = java.util.Objects.requireNonNull(attachment, "no attachment");
+        assertThat(image.getFileName())
                 .isEqualTo("arende-11111111-1111-4111-8111-111111111111.jpg");
-        assertThat(attachment.getContentType()).startsWith("image/jpeg");
-        assertThat(attachment.getInputStream().readAllBytes()).isEqualTo(JPEG);
+        assertThat(image.getContentType()).startsWith("image/jpeg");
+        assertThat(image.getInputStream().readAllBytes()).isEqualTo(JPEG);
     }
 
     @Test

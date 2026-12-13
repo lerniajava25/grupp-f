@@ -66,10 +66,16 @@ class EmailCaseSenderSmtpStubTest {
         }
 
         private void talk(Socket client, String rcptReply) throws IOException {
-            BufferedReader in =
+            try (BufferedReader in =
                     new BufferedReader(
-                            new InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8));
-            OutputStream out = client.getOutputStream();
+                            new InputStreamReader(
+                                    client.getInputStream(), StandardCharsets.UTF_8))) {
+                converse(in, client.getOutputStream(), rcptReply);
+            }
+        }
+
+        private void converse(BufferedReader in, OutputStream out, String rcptReply)
+                throws IOException {
             reply(out, "220 stub ESMTP");
             String line;
             while ((line = in.readLine()) != null) {

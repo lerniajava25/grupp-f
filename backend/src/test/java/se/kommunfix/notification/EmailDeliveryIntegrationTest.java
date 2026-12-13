@@ -8,7 +8,6 @@ import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Random;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -70,8 +69,11 @@ class EmailDeliveryIntegrationTest {
     @Autowired private ApplicationContext context;
 
     private static byte[] jpeg(int size) {
+        // A fixed, varied pattern (not compressible to nothing), the same on every run.
         byte[] bytes = new byte[size];
-        new Random(42).nextBytes(bytes);
+        for (int i = 0; i < size; i++) {
+            bytes[i] = (byte) (i * 31 + (i >> 8) * 17);
+        }
         bytes[0] = (byte) 0xFF;
         bytes[1] = (byte) 0xD8;
         bytes[2] = (byte) 0xFF;
