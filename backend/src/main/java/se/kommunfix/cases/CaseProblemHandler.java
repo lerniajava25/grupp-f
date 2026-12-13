@@ -18,7 +18,12 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
  * Swedish, details English. Never echoes the client's input and never logs it (descriptions and
  * positions can be personal data): invalid fields are reported by name only.
  */
-@RestControllerAdvice(assignableTypes = {CaseController.class, CaseSubmissionController.class})
+@RestControllerAdvice(
+        assignableTypes = {
+            CaseController.class,
+            CaseSubmissionController.class,
+            StaffCaseController.class
+        })
 class CaseProblemHandler {
 
     private static final String INVALID_CASE = "Ogiltigt ärende";
@@ -92,6 +97,20 @@ class CaseProblemHandler {
                         e.getMessage(),
                         request.getRequestURI());
         problem.setProperty("currentStatus", e.current());
+        return respond(problem);
+    }
+
+    /** Staff "send again" on a case with no municipality to send it to (D4). */
+    @ExceptionHandler(NoMunicipalityException.class)
+    ResponseEntity<ProblemDetail> noMunicipality(
+            NoMunicipalityException e, HttpServletRequest request) {
+        ProblemDetail problem =
+                problem(
+                        HttpStatus.CONFLICT,
+                        "Ärendet kan inte skickas igen",
+                        e.getMessage(),
+                        request.getRequestURI());
+        problem.setProperty("reason", NeedsAttentionCase.Reason.NO_MUNICIPALITY);
         return respond(problem);
     }
 
