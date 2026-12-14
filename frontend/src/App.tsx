@@ -1,226 +1,373 @@
-import { useState } from "react";
-import { MapContainer, TileLayer, Marker, useMapEvents } from "react-leaflet";
-import "leaflet/dist/leaflet.css";
+import { useRef, useState } from "react";
+import type { ChangeEvent } from "react";
+import { analyzeImage, ApiError, findMunicipality } from "./api";
+import type { Analysis, DevicePosition, Position } from "./api";
+import { formatDateTime } from "./format";
+import { devicePosition } from "./geolocation";
+import PinMap from "./PinMap";
 import "./App.css";
 
-type Position = {
-  lat: number;
-  lng: number;
-};
+// The display names of se.kommunfix.ai.Category in the backend.
+const CATEGORIES = [
+  "Gator och vägar",
+  "Gatubelysning",
+  "Parker och grönområden",
+  "Träd och vegetation",
+  "Klotter och skadegörelse",
+  "Nedskräpning och avfall",
+  "Skyltar och trafiksignaler",
+  "Vatten och avlopp",
+  "Snö och halka",
+  "Övrigt",
+];
+const ACCEPT = "image/jpeg,image/png,image/webp,image/heic";
+const GOTHENBURG: Position = { latitude: 57.7089, longitude: 11.9746 };
 
-const defaultPosition: Position = {
-  lat: 57.7089,
-  lng: 11.9746,
-};
+const EMPTY_FIELDS = { when: "", category: "", title: "", description: "" };
 
-function LocationPicker({
-                          position,
-                          onChange,
-                        }: {
-  position: Position;
-  onChange: (position: Position) => void;
-}) {
-  useMapEvents({
-    click(event) {
-      onChange({
-        lat: event.latlng.lat,
-        lng: event.latlng.lng,
-      });
-    },
-  });
+type Image = { file: File; preview: string | null; device: DevicePosition | null };
 
-  return <Marker position={position} />;
+type Upload =
+  | { step: "idle" | "locating" | "analyzing" }
+  | { step: "done"; analysis: Analysis }
+  | { step: "failed"; message: string; canRetry: boolean };
+
+type Place = { position: Position; source: string };
+
+type Municipality =
+  | { step: "idle" | "loading" | "none" }
+  | { step: "found"; name: string }
+  | { step: "failed"; message: string };
+
+/** Some browsers do not know the type of a HEIC file and leave it empty. */
+const isImage = (file: File) =>
+  file.type.startsWith("image/") || (file.type === "" && /\.hei[cf]$/i.test(file.name));
+
+const messageOf = (error: unknown) =>
+  error instanceof ApiError ? error : new ApiError("Något gick fel. Försök igen.", true);
+
+function sourceText({ source, accuracyMeters }: Analysis["location"]): string {
+  if (source === "EXIF") return "Från bilden";
+  return accuracyMeters === null
+    ? "Från din enhet"
+    : `Från din enhet (± ${Math.round(accuracyMeters)} m)`;
+}
+
+/** Aborts the previous request when a new one starts, so an old answer is never shown. */
+function useLatest() {
+  const current = useRef<AbortController | null>(null);
+  return (start = true) => {
+    current.current?.abort();
+    current.current = start ? new AbortController() : null;
+    return current.current?.signal ?? AbortSignal.abort();
+  };
 }
 
 function App() {
-  const [image, setImage] = useState<string | null>(null);
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState("");
-  const [description, setDescription] = useState("");
-  const [position, setPosition] = useState(defaultPosition);
-  const [submitted, setSubmitted] = useState(false);
+  const [image, setImage] = useState<Image | null>(null);
+  const [upload, setUpload] = useState<Upload>({ step: "idle" });
+  const [fields, setFields] = useState(EMPTY_FIELDS);
+  const [place, setPlace] = useState<Place | null>(null);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [municipality, setMunicipality] = useState<Municipality>({ step: "idle" });
+  const latestUpload = useLatest();
+  const latestLookup = useLatest();
 
-  function handleImageChange(
-      event: React.ChangeEvent<HTMLInputElement>,
-  ) {
+  const busy = upload.step === "locating" || upload.step === "analyzing";
+  const analysis = upload.step === "done" ? upload.analysis : null;
+
+  function reset() {
+    latestUpload(false);
+    latestLookup(false);
+    if (image?.preview) URL.revokeObjectURL(image.preview);
+    setImage(null);
+    setUpload({ step: "idle" });
+    setFields(EMPTY_FIELDS);
+    setPlace(null);
+    setMapOpen(false);
+    setMunicipality({ step: "idle" });
+  }
+
+  function setField(event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) {
+    const { id, value } = event.target;
+    setFields((current) => ({ ...current, [id]: value }));
+  }
+
+  async function lookUp(position: Position) {
+    const signal = latestLookup();
+    setMunicipality({ step: "loading" });
+    try {
+      const name = await findMunicipality(position, signal);
+      if (signal.aborted) return;
+      setMunicipality(name === null ? { step: "none" } : { step: "found", name });
+      if (name === null) setMapOpen(true);
+    } catch (error) {
+      if (!signal.aborted) setMunicipality({ step: "failed", message: messageOf(error).message });
+    }
+  }
+
+  function choosePlace(position: Position, source: string) {
+    setPlace({ position, source });
+    void lookUp(position);
+  }
+
+  function showAnalysis(result: Analysis) {
+    const { capturedAt, location, suggestion } = result;
+    setUpload({ step: "done", analysis: result });
+    setFields({
+      when: capturedAt?.slice(0, 16) ?? "",
+      category: suggestion?.category ?? "",
+      title: suggestion?.title ?? "",
+      description: suggestion?.description ?? "",
+    });
+    if (location.latitude !== null && location.longitude !== null) {
+      const position = { latitude: location.latitude, longitude: location.longitude };
+      choosePlace(position, sourceText(location));
+    } else {
+      setMapOpen(true);
+    }
+  }
+
+  async function send(file: File, device: DevicePosition | null, signal: AbortSignal) {
+    setUpload({ step: "analyzing" });
+    try {
+      const result = await analyzeImage(file, device, signal);
+      if (!signal.aborted) showAnalysis(result);
+    } catch (error) {
+      if (signal.aborted) return;
+      const { message, canRetry } = messageOf(error);
+      setUpload({ step: "failed", message, canRetry });
+    }
+  }
+
+  async function chooseImage(event: ChangeEvent<HTMLInputElement>, fromCamera: boolean) {
     const file = event.target.files?.[0];
-
+    event.target.value = ""; // so that the same image can be chosen again
     if (!file) return;
-
-    if (!file.type.startsWith("image/")) {
+    if (!isImage(file)) {
       alert("Välj en bildfil.");
       return;
     }
-
-    // Free the previous preview before creating a new one.
-    if (image) URL.revokeObjectURL(image);
-
-    const imageUrl = URL.createObjectURL(file);
-    setImage(imageUrl);
+    reset();
+    const signal = latestUpload();
+    const chosen: Image = { file, preview: URL.createObjectURL(file), device: null };
+    setImage(chosen);
+    if (fromCamera) {
+      setUpload({ step: "locating" });
+      chosen.device = await devicePosition();
+      if (signal.aborted) return;
+    }
+    await send(file, chosen.device, signal);
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    const report = {
-      title,
-      category,
-      description,
-      latitude: position.lat,
-      longitude: position.lng,
-    };
-
-    console.log("Felanmälan:", report);
-
-    setSubmitted(true);
+  function hidePreview() {
+    if (image?.preview) URL.revokeObjectURL(image.preview);
+    setImage((current) => current && { ...current, preview: null });
   }
+
+  // HEIC can only be shown by Safari: elsewhere the stored JPEG is shown when it is ready.
+  const preview = image?.preview ?? (image && analysis && `/api/images/${analysis.objectKey}`);
 
   return (
-      <div className="app">
-        <header className="header">
-          <div className="logo">KommunFix</div>
-          <span>Enklare felanmälan</span>
-        </header>
+    <div className="app">
+      <header className="header">
+        <span className="logo">KommunFix</span>
+        <span className="badge">Demo</span>
+      </header>
 
-        <main className="container">
-          <section className="intro">
-            <h1>Ny felanmälan</h1>
-            <p>
-              Hjälp oss att förbättra den offentliga miljön.
-              Beskriv problemet och markera var det finns.
-            </p>
+      <main>
+        <h1>Ny felanmälan</h1>
+        <p className="intro">Ta en bild på felet. Vi föreslår resten, och du kan ändra allt.</p>
+
+        <form onSubmit={(event) => event.preventDefault()}>
+          <section className="card">
+            <h2>Bild</h2>
+            {preview && (
+              <img
+                className="preview"
+                src={preview}
+                alt="Förhandsvisning"
+                onError={image?.preview ? hidePreview : undefined}
+              />
+            )}
+            {busy && !preview && <p className="hint">Den här bilden kan inte visas här än.</p>}
+            <div className="buttons">
+              <label className="button primary">
+                Ta foto
+                <input
+                  type="file"
+                  accept={ACCEPT}
+                  capture="environment"
+                  onChange={(event) => void chooseImage(event, true)}
+                />
+              </label>
+              <label className="button">
+                Välj bild
+                <input
+                  type="file"
+                  accept={ACCEPT}
+                  onChange={(event) => void chooseImage(event, false)}
+                />
+              </label>
+            </div>
+            <div aria-live="polite">
+              {busy && (
+                <p className="working">
+                  <span className="spinner" aria-hidden="true" />
+                  {upload.step === "locating"
+                    ? "Hämtar din position…"
+                    : "AI:n tittar på bilden. Det kan ta upp till en minut."}
+                </p>
+              )}
+              {analysis && !analysis.suggestion && (
+                <p className="notice">
+                  AI:n kunde inte ge något förslag. Fyll i kategori, rubrik och beskrivning själv.
+                </p>
+              )}
+              {analysis?.suggestion?.isIssue === false && (
+                <p className="notice">
+                  AI:n ser inget fel på bilden. Välj en annan bild, eller beskriv felet själv.
+                </p>
+              )}
+            </div>
+            {upload.step === "failed" && (
+              <div className="error" role="alert">
+                <p>{upload.message}</p>
+                {upload.canRetry && image && (
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => void send(image.file, image.device, latestUpload())}
+                  >
+                    Försök igen
+                  </button>
+                )}
+              </div>
+            )}
           </section>
 
-          {submitted ? (
-              <section className="success">
-                <h2>Felanmälan skapad!</h2>
+          <fieldset disabled={busy}>
+            <section className="card">
+              <h2>Var</h2>
+              {place ? (
                 <p>
-                  Din felanmälan har registrerats i
-                  demonstrationsläget.
+                  <strong>{place.source}</strong>
+                  <span className="hint coordinates">
+                    {place.position.latitude.toFixed(5)}, {place.position.longitude.toFixed(5)}
+                  </span>
                 </p>
+              ) : (
+                <p className="hint">
+                  {analysis
+                    ? "Vi vet inte var bilden är tagen. Tryck på kartan där felet finns."
+                    : "Platsen hämtas från bilden, eller så väljer du den på kartan."}
+                </p>
+              )}
+              {municipality.step === "none" && (
+                <p className="error" role="alert">
+                  Platsen ligger inte i någon svensk kommun. Tryck på kartan där felet finns.
+                </p>
+              )}
+              {mapOpen ? (
+                <PinMap
+                  center={place?.position ?? image?.device ?? GOTHENBURG}
+                  position={place?.position ?? null}
+                  onChange={(position) => choosePlace(position, "Vald på kartan")}
+                />
+              ) : (
+                <button type="button" className="button" onClick={() => setMapOpen(true)}>
+                  {place ? "Ändra på kartan" : "Välj på kartan"}
+                </button>
+              )}
+            </section>
+
+            <section className="card">
+              <h2>
+                <label htmlFor="when">När</label>
+              </h2>
+              <input id="when" type="datetime-local" value={fields.when} onChange={setField} />
+              <p className="hint">
+                {formatDateTime(fields.when) ||
+                  (analysis
+                    ? "Bilden saknar tid. Ange när du såg felet."
+                    : "Tiden hämtas från bilden.")}
+              </p>
+            </section>
+
+            <section className="card">
+              <h2>Vad</h2>
+              <label htmlFor="category">Kategori</label>
+              <select id="category" value={fields.category} onChange={setField}>
+                <option value="">Välj kategori</option>
+                {CATEGORIES.map((category) => (
+                  <option key={category} value={category}>
+                    {category}
+                  </option>
+                ))}
+              </select>
+
+              <label htmlFor="title">Rubrik</label>
+              <input
+                id="title"
+                value={fields.title}
+                onChange={setField}
+                maxLength={100}
+                placeholder="Till exempel: Potthål i körbanan"
+              />
+
+              <label htmlFor="description">Beskrivning</label>
+              <textarea
+                id="description"
+                value={fields.description}
+                onChange={setField}
+                maxLength={1000}
+                rows={5}
+                placeholder="Vad är fel, och var på platsen?"
+              />
+            </section>
+          </fieldset>
+
+          <section className="card" role="group" aria-labelledby="recipient">
+            <h2 id="recipient">Skickas till</h2>
+            <div aria-live="polite">
+              {municipality.step === "found" && (
+                <>
+                  <p className="recipient">
+                    <strong>{municipality.name}</strong> <span className="badge">Testadress</span>
+                  </p>
+                  <p className="hint">Det här är en demo. Inget skickas till kommunen.</p>
+                </>
+              )}
+              {municipality.step === "loading" && <p className="hint">Söker kommun…</p>}
+              {(municipality.step === "idle" || municipality.step === "none") && (
+                <p className="hint">Kommunen visas när platsen är vald.</p>
+              )}
+            </div>
+            {municipality.step === "failed" && place && (
+              <div className="error" role="alert">
+                <p>{municipality.message}</p>
                 <button
-                    onClick={() => {
-                      setSubmitted(false);
-                      setTitle("");
-                      setCategory("");
-                      setDescription("");
-                      if (image) URL.revokeObjectURL(image);
-                      setImage(null);
-                    }}
+                  type="button"
+                  className="button"
+                  onClick={() => void lookUp(place.position)}
                 >
-                  Skapa en ny felanmälan
+                  Försök igen
                 </button>
-              </section>
-          ) : (
-              <form onSubmit={handleSubmit} className="form">
-                <section className="card">
-                  <h2>1. Fotografi</h2>
-                  <p>Ladda upp en bild på problemet.</p>
+              </div>
+            )}
+          </section>
 
-                  <label className="upload">
-                    {image ? (
-                        <img src={image} alt="Förhandsvisning" />
-                    ) : (
-                        <span>Välj eller dra in en bild</span>
-                    )}
-
-                    <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleImageChange}
-                    />
-                  </label>
-                </section>
-
-                <section className="card">
-                  <h2>2. Beskriv problemet</h2>
-
-                  <label htmlFor="title">Rubrik</label>
-                  <input
-                      id="title"
-                      value={title}
-                      onChange={(event) => setTitle(event.target.value)}
-                      placeholder="Exempel: Potthål i vägbanan"
-                      required
-                  />
-
-                  <label htmlFor="category">Kategori</label>
-                  <select
-                      id="category"
-                      value={category}
-                      onChange={(event) => setCategory(event.target.value)}
-                      required
-                  >
-                    <option value="">Välj kategori</option>
-                    {/* The display names of se.kommunfix.ai.Category in the backend. */}
-                    <option value="Gator och vägar">Gator och vägar</option>
-                    <option value="Gatubelysning">Gatubelysning</option>
-                    <option value="Parker och grönområden">Parker och grönområden</option>
-                    <option value="Träd och vegetation">Träd och vegetation</option>
-                    <option value="Klotter och skadegörelse">Klotter och skadegörelse</option>
-                    <option value="Nedskräpning och avfall">Nedskräpning och avfall</option>
-                    <option value="Skyltar och trafiksignaler">Skyltar och trafiksignaler</option>
-                    <option value="Vatten och avlopp">Vatten och avlopp</option>
-                    <option value="Snö och halka">Snö och halka</option>
-                    <option value="Övrigt">Övrigt</option>
-                  </select>
-
-                  <label htmlFor="description">Beskrivning</label>
-                  <textarea
-                      id="description"
-                      value={description}
-                      onChange={(event) =>
-                          setDescription(event.target.value)
-                      }
-                      placeholder="Beskriv vad som har hänt..."
-                      rows={4}
-                      required
-                  />
-                </section>
-
-                <section className="card">
-                  <h2>3. Geografisk position</h2>
-                  <p>Klicka på kartan för att markera platsen.</p>
-
-                  <MapContainer
-                      center={[position.lat, position.lng]}
-                      zoom={13}
-                      className="map"
-                  >
-                    <TileLayer
-                        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-                        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                    />
-                    <LocationPicker
-                        position={position}
-                        onChange={setPosition}
-                    />
-                  </MapContainer>
-
-                  <div className="coordinates">
-                    <p>
-                      Latitud: {position.lat.toFixed(5)}
-                    </p>
-                    <p>
-                      Longitud: {position.lng.toFixed(5)}
-                    </p>
-                    <p>
-                      Identifierad kommun: <strong>Demo – Göteborg</strong>
-                    </p>
-                  </div>
-                </section>
-
-                <button type="submit" className="submit-button">
-                  Skicka felanmälan
-                </button>
-              </form>
+          <button type="submit" className="button primary send" disabled>
+            Skickas snart
+          </button>
+          {image && (
+            <button type="button" className="button" onClick={reset}>
+              Skapa en ny felanmälan
+            </button>
           )}
-        </main>
-
-        <footer>
-          KommunFix – En enklare väg till en bättre offentlig miljö
-        </footer>
-      </div>
+        </form>
+      </main>
+    </div>
   );
 }
 

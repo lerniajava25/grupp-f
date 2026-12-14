@@ -1,0 +1,103 @@
+// The backend API: docs/api-images.md and docs/api-municipalities.md.
+
+export type Position = { latitude: number; longitude: number };
+export type DevicePosition = Position & { accuracyMeters: number };
+
+export type Analysis = {
+  objectKey: string;
+  capturedAt: string | null;
+  location: {
+    source: "EXIF" | "DEVICE" | "NONE";
+    latitude: number | null;
+    longitude: number | null;
+    accuracyMeters: number | null;
+  };
+  suggestion: {
+    title: string;
+    description: string;
+    category: string;
+    isIssue: boolean;
+  } | null;
+};
+
+const MAX_BYTES = 10 * 1024 * 1024;
+const TOO_LARGE = "Bilden är för stor. Den får vara högst 10 MB. Välj en mindre bild.";
+const WRONG_TYPE = "Filtypen stöds inte. Välj en bild i formatet JPEG, PNG, WebP eller HEIC.";
+const UNREADABLE = "Bilden gick inte att läsa. Ta en ny bild eller välj en annan.";
+const HEIC = "HEIC-bilder kan inte tas emot just nu. Välj en JPEG-bild eller försök igen senare.";
+const OFFLINE = "Ingen kontakt med servern. Kontrollera din uppkoppling och försök igen.";
+const SERVER = "Något gick fel hos oss. Försök igen om en stund.";
+
+/** An error with a Swedish message for the user. Never contains anything from the server. */
+export class ApiError extends Error {
+  readonly canRetry: boolean;
+
+  constructor(message: string, canRetry: boolean) {
+    super(message);
+    this.canRetry = canRetry;
+  }
+}
+
+/** The response with its JSON body, or null as body if it is not JSON (e.g. Nginx's error pages). */
+async function post(url: string, init: RequestInit) {
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetch(url, { ...init, method: "POST" });
+    text = await response.text();
+  } catch {
+    throw new ApiError(OFFLINE, true);
+  }
+  let body: unknown = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // Not JSON: the status decides.
+  }
+  return { status: response.status, ok: response.ok, body };
+}
+
+function imageError(status: number, body: unknown): ApiError {
+  const problem = (body ?? {}) as { title?: string; reason?: string };
+  if (status === 413) return new ApiError(TOO_LARGE, false);
+  if (status === 400) {
+    const wrongType = ["UNSUPPORTED_TYPE", "CONTENT_MISMATCH"].includes(problem.reason ?? "");
+    return new ApiError(wrongType ? WRONG_TYPE : UNREADABLE, false);
+  }
+  if (status === 503 && problem.title?.startsWith("HEIC")) return new ApiError(HEIC, false);
+  return new ApiError(SERVER, true);
+}
+
+/** Uploads the image. The backend decides if the device's position can be used. */
+export async function analyzeImage(
+  file: File,
+  device: DevicePosition | null,
+  signal: AbortSignal,
+): Promise<Analysis> {
+  if (file.size > MAX_BYTES) throw new ApiError(TOO_LARGE, false);
+  const form = new FormData();
+  form.append("file", file);
+  if (device) {
+    form.append("latitude", String(device.latitude));
+    form.append("longitude", String(device.longitude));
+    form.append("accuracyMeters", String(device.accuracyMeters));
+  }
+  const { status, ok, body } = await post("/api/images/analyze", { body: form, signal });
+  if (!ok || !body) throw imageError(status, body);
+  return body as Analysis;
+}
+
+/** The name of the municipality at the position, or null if there is none. */
+export async function findMunicipality(
+  { latitude, longitude }: Position,
+  signal: AbortSignal,
+): Promise<string | null> {
+  const { status, ok, body } = await post("/api/municipalities/lookup", {
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ latitude, longitude }),
+    signal,
+  });
+  if (status === 404 && body) return null;
+  if (!ok || !body) throw new ApiError(SERVER, true);
+  return (body as { name: string }).name;
+}
