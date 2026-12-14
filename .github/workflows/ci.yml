@@ -51,10 +51,11 @@ jobs:
         run: bash .github/scripts/compose-check.sh
 
       # Builds backend/Dockerfile, starts PostGIS + Garage + backend with docker compose --profile app
-      # and fails unless /api/health answers ok in time. Nothing is pushed; everything is removed.
-      - name: Docker smoke test (backend image + compose --profile app + /api/health)
+      # and fails unless /api/health answers ok in time. Then the same for frontend/Dockerfile: Nginx
+      # must serve index.html and proxy /api. Nothing is pushed; everything is removed.
+      - name: Docker smoke test (backend + frontend images, compose --profile app, /api/health)
         if: ${{ !cancelled() }}
-        run: bash .github/scripts/docker-smoke.sh
+        run: bash .github/scripts/docker-smoke.sh --frontend
 
       - name: Upload coverage report
         if: always()
