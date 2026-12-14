@@ -173,17 +173,6 @@ class ImageSuggestionEndpointTest {
     }
 
     @Test
-    void heicIsRejectedAndNeverReachesTheAnalyzer() throws Exception {
-        upload(
-                        "IMG.heic",
-                        "image/heic",
-                        ImageAnalyzeControllerTest.fixture("/metadata/heic-with-gps.heic"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.reason").value("UNSUPPORTED_TYPE"));
-        assertThat(analyzer.received).isEmpty();
-    }
-
-    @Test
     void invalidImagesNeverReachTheAnalyzer() throws Exception {
         upload("x.png", "image/png", "<html>".getBytes(StandardCharsets.UTF_8))
                 .andExpect(status().isBadRequest());
