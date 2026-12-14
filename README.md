@@ -144,6 +144,9 @@ Try the image analysis locally, without a frontend. You need Docker and JDK 25 (
    **Try it out** → choose an image → **Execute**. The response shows the metadata (GPS, time) and
    the AI `suggestion`.
 
+**Working on the frontend?** See [docs/frontend-dev.md](docs/frontend-dev.md). With `--profile app`
+the frontend also runs in Docker, at <http://localhost:8081>.
+
 Use only test images **without people, faces or licence plates** (the free Gemini tier may use what
 is sent, see [GDPR](#ai-analysis-with-gemini-gdpr)).
 
@@ -156,8 +159,8 @@ curl -sS -X POST http://localhost:8080/api/images/analyze \
 
 **If something doesn't work:**
 
-- *Port already in use* (e.g. another Postgres on 5432): change `POSTGRES_PORT`, `GARAGE_S3_PORT`
-  or `BACKEND_PORT` in `.env`. If you change `GARAGE_S3_PORT`, also change `S3_ENDPOINT` for
+- *Port already in use* (e.g. another Postgres on 5432): change `POSTGRES_PORT`, `GARAGE_S3_PORT`,
+  `BACKEND_PORT` or `FRONTEND_PORT` in `.env`. If you change `GARAGE_S3_PORT`, also change `S3_ENDPOINT` for
   IntelliJ.
 - *Upload fails with a storage error:* check `docker compose logs garage-init` (it should end with
   `Done.`).
@@ -203,7 +206,8 @@ The shared run configurations live in `.run/` and are committed; the rest of `.i
 #    from .env on first start (no manual steps).
 docker compose up -d
 
-# Optional: also run the backend in Docker (port BACKEND_PORT, default 8080)
+# Optional: also run the backend and frontend in Docker (BACKEND_PORT, default 8080;
+# FRONTEND_PORT, default 8081)
 docker compose --profile app up -d --build
 ```
 
