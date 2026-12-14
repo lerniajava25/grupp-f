@@ -1,150 +1,266 @@
-.app {
-  min-height: 100vh;
-}
-
 .header {
-  background: #176b4d;
-  color: white;
-  padding: 20px 8%;
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
 }
 
 .logo {
-  font-size: 24px;
-  font-weight: bold;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--accent);
 }
 
-.container {
-  max-width: 800px;
-  margin: 40px auto;
-  padding: 0 20px;
+.badge {
+  display: inline-block;
+  padding: 0 0.625rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+main {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 1.25rem 1rem 3rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.625rem;
+  line-height: 1.2;
 }
 
 .intro {
-  margin-bottom: 30px;
+  margin: 0.5rem 0 1.25rem;
+  color: var(--muted);
 }
 
-.intro h1 {
-  font-size: 32px;
-  margin-bottom: 10px;
+form,
+fieldset {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.form {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+fieldset:disabled {
+  opacity: 0.6;
 }
 
 .card {
-  background: white;
-  padding: 24px;
-  border-radius: 12px;
-  border: 1px solid #e1e5e3;
-  box-shadow: 0 2px 8px #00000008;
+  padding: 1rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
 }
 
 .card h2 {
-  margin-top: 0;
-  font-size: 21px;
+  margin: 0 0 0.75rem;
+  font-size: 1.125rem;
 }
 
-.card label {
+.card p {
+  margin: 0 0 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.card p:last-child {
+  margin-bottom: 0;
+}
+
+.card > label {
   display: block;
+  margin: 1rem 0 0.375rem;
   font-weight: 600;
-  margin: 18px 0 8px;
 }
 
-.card input:not([type="file"]),
-.card select,
-.card textarea {
+.card h2 + label {
+  margin-top: 0;
+}
+
+.card > input,
+select,
+textarea {
+  display: block;
   width: 100%;
-  padding: 12px;
-  border: 1px solid #cbd5d0;
-  border-radius: 6px;
-  font: inherit;
-  box-sizing: border-box;
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0.625rem 0.75rem;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
 }
 
-.upload {
-  display: flex;
-  min-height: 160px;
-  align-items: center;
-  justify-content: center;
-  background: #f3f7f5;
-  border: 2px dashed #9aafa4;
-  border-radius: 8px;
-  cursor: pointer;
-  overflow: hidden;
+textarea {
+  resize: vertical;
 }
 
-.upload input {
-  display: none;
+/* Without this, iOS makes the field wider than the card. */
+input[type="datetime-local"] {
+  appearance: none;
 }
 
-.upload img {
-  max-width: 100%;
-  max-height: 300px;
-  object-fit: contain;
+.card > input + .hint {
+  margin-top: 0.5rem;
 }
 
-.map {
-  width: 100%;
-  height: 350px;
-  border-radius: 8px;
-  z-index: 0;
+.hint {
+  color: var(--muted);
+  font-size: 0.9375rem;
 }
 
 .coordinates {
-  margin-top: 16px;
-  color: #52635a;
-  font-size: 14px;
+  display: block;
 }
 
-.submit-button,
-.success button {
-  background: #176b4d;
-  color: white;
-  border: none;
-  padding: 16px;
-  border-radius: 8px;
-  font-size: 16px;
-  font-weight: bold;
+.preview {
+  display: block;
+  width: 100%;
+  max-height: 20rem;
+  margin-bottom: 0.75rem;
+  object-fit: contain;
+  background: var(--background);
+  border-radius: 0.625rem;
+}
+
+.buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0.5rem 1rem;
+  background: transparent;
+  border: 1px solid var(--accent);
+  border-radius: 0.75rem;
+  color: var(--accent);
+  font-weight: 600;
+  text-align: center;
   cursor: pointer;
 }
 
-.submit-button:hover,
-.success button:hover {
-  background: #10563d;
+.button.primary {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
-.success {
-  padding: 30px;
-  background: #e8f5ed;
-  border-radius: 12px;
+.button.send {
+  min-height: 3.75rem;
+  font-size: 1.125rem;
 }
 
-footer {
-  text-align: center;
-  padding: 30px;
-  color: #176b4d;
+.button:disabled {
+  cursor: not-allowed;
 }
 
-@media (max-width: 600px) {
-  .header {
-    padding: 18px 20px;
-  }
+.button.send:disabled {
+  background: var(--border);
+  border-color: var(--border);
+  color: var(--muted);
+}
 
-  .container {
-    margin: 24px auto;
-  }
+/* Invisible but still reachable with the keyboard and a screen reader. */
+.button input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
 
-  .card {
-    padding: 18px;
-  }
+.button:focus-visible,
+.button:focus-within,
+.card > input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
 
-  .map {
-    height: 280px;
+.working {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+}
+
+.spinner {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 4s;
+  }
+}
+
+.card .notice,
+.card .error {
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 0.625rem;
+}
+
+.notice {
+  background: var(--notice);
+}
+
+.error {
+  background: var(--error);
+  color: var(--error-text);
+}
+
+.error .button {
+  border-color: currentColor;
+  color: inherit;
+}
+
+.recipient {
+  font-size: 1.125rem;
+}
+
+.map {
+  height: 20rem;
+  border-radius: 0.625rem;
+  z-index: 0;
+}
+
+.pin {
+  display: block;
+  width: 28px;
+  height: 28px;
+  background: #c8281c;
+  border: 3px solid #ffffff;
+  border-radius: 50% 50% 50% 0;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 50%);
+  rotate: -45deg;
 }
