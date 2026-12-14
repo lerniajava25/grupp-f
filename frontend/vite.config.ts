@@ -8,4 +8,8 @@ export default defineConfig({
     apply: 'serve',
   },
   plugins: [react()],
+  server: {
+    // Same origin as in Docker (nginx.conf): call fetch('/api/...'), no CORS needed.
+    proxy: { '/api': 'http://localhost:8080' },
+  },
 })

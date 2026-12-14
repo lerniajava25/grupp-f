@@ -923,13 +923,30 @@ function unknown(lines, check) {
 // ---------------------------------------------------------------- docker smoke test
 
 /** docker-smoke.sh: the backend image must build, start and answer ok on /api/health. */
+function dockerSmokeFrontend(message, seconds, buildOrStart, log) {
+  return {
+    kind: "docker-smoke",
+    title: "Docker – frontend-containern fungerar inte",
+    file: "frontend/Dockerfile",
+    explanation: buildOrStart
+      ? "Backend svarar, men frontend-imagen från `frontend/Dockerfile` gick inte att bygga eller starta."
+      : `Backend svarar, men Nginx i frontend-containern gav inte rätt svar inom ${seconds ?? "?"} s: ${message}. Nginx ska servera \`index.html\` och skicka \`/api/\` vidare till backend.`,
+    details: log,
+    fix:
+      "Kör samma sak lokalt: `./scripts/init-env.sh && docker compose --profile app up --build`, titta i " +
+      "`docker compose logs frontend` och rätta felet i `frontend/Dockerfile`, `frontend/nginx.conf` eller " +
+      "tjänsten `frontend` i `docker-compose.yml`.",
+    prompt: `The ci job's Docker smoke test (.github/scripts/docker-smoke.sh --frontend) failed: ${message}. The backend answered ok, so look at frontend/Dockerfile, frontend/nginx.conf and the frontend service in docker-compose.yml.${log.length ? ` Frontend log: ${log.join(" | ")}.` : ""} Reproduce with ./scripts/init-env.sh && docker compose --profile app up --build, fix the cause, and do not skip or weaken the smoke test.`,
+  };
+}
+
 function dockerSmoke(lines) {
   const findings = [];
   const log = lines
-    .map((l) => stripAnnotation(l).match(/docker-smoke: backend log: (.*)$/))
+    .map((l) => stripAnnotation(l).match(/docker-smoke: (?:backend|frontend) log: (.*)$/))
     .filter(Boolean)
     .map((m) => m[1].trim())
-    .filter((l) => /ERROR|Exception|FAILED|Caused by|Description:|Action:/.test(l))
+    .filter((l) => /ERROR|Exception|FAILED|Caused by|Description:|Action:|\[(?:emerg|alert|crit|error)\]/.test(l))
     .slice(0, 10)
     .map(clip);
   for (const l of lines) {
@@ -938,6 +955,10 @@ function dockerSmoke(lines) {
     const message = m[1].trim();
     const timeout = message.match(/within (\d+) s/);
     const buildOrStart = /up failed/.test(message);
+    if (message.startsWith("frontend")) {
+      findings.push(dockerSmokeFrontend(message, timeout?.[1], buildOrStart, log));
+      continue;
+    }
     findings.push({
       kind: "docker-smoke",
       title: "Docker – backend-imagen startar inte",

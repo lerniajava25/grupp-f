@@ -2,7 +2,7 @@
 # Usage: ./scripts/init-env.sh  &&  docker compose up -d
 #   (init-env creates .env with random secrets; docker compose reads .env automatically)
 # garage-init sets up the Garage layout, bucket and the backend's S3 key on first start.
-# Backend in Docker too (instead of IntelliJ):  docker compose --profile app up -d --build
+# Backend and frontend in Docker too:  docker compose --profile app up -d --build
 
 services:
   db:
@@ -67,6 +67,7 @@ services:
   # Swagger UI: http://localhost:8080/swagger-ui.html
   backend:
     profiles: ["app"]
+    restart: unless-stopped
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -99,6 +100,34 @@ services:
         condition: service_completed_successfully
       maildev:
         condition: service_started
+    healthcheck:
+      # The JRE image has no curl or wget, so bash makes the request.
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8080 &&
+          printf 'GET /api/health HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 &&
+          grep -q '"status":"ok"' <&3
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 120s
+
+  # Optional: the frontend in Docker (profile "app"): http://localhost:8081
+  # Nginx serves the app and proxies /api to the backend (frontend/nginx.conf).
+  frontend:
+    profiles: ["app"]
+    restart: unless-stopped
+    build:
+      context: frontend
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8081}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+        restart: true # Nginx looks up the backend's address only when it starts
 
 volumes:
   db-data:
