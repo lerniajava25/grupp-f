@@ -52,6 +52,30 @@ class ImageProblemHandler {
                 .build();
     }
 
+    @ExceptionHandler(InvalidPositionException.class)
+    ResponseEntity<ProblemDetail> invalidPosition(
+            InvalidPositionException e, HttpServletRequest request) {
+        return ResponseEntity.of(
+                        problem(
+                                HttpStatus.BAD_REQUEST,
+                                "Ogiltig position",
+                                e.getMessage(),
+                                request))
+                .build();
+    }
+
+    @ExceptionHandler(HeicNotConvertedException.class)
+    ResponseEntity<ProblemDetail> heicNotConverted(
+            HeicNotConvertedException e, HttpServletRequest request) {
+        return ResponseEntity.of(
+                        problem(
+                                HttpStatus.SERVICE_UNAVAILABLE,
+                                "HEIC kan inte konverteras just nu",
+                                e.getMessage(),
+                                request))
+                .build();
+    }
+
     /** Garage failed: the cause is logged (class only), never sent to the client. */
     @ExceptionHandler(StorageUnavailableException.class)
     ResponseEntity<ProblemDetail> storageUnavailable(

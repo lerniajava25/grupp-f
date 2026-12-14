@@ -30,6 +30,8 @@ Paths are relative to `backend/src/main/java/se/kommunfix/` unless they start wi
 | Status changes only go through one rule, `CaseStatus.canChangeTo`. A forbidden change gives `409` and changes nothing. | BUILT | `cases/CaseStatus.java`, `cases/Case.java` (`changeStatusTo`) |
 | No municipality can hold a real address yet. The database refuses any contact address outside the reserved `kommunfix.example` domain; allowing real ones needs a new, approved migration. | BUILT | `backend/src/main/resources/db/migration/V3__create_municipalities.sql` (`municipalities_contact_email_placeholder`) |
 | A position never goes in a URL. The municipality lookup is `POST` with the position in the body (`GET` gives `405`), so it does not end up in browser history or server logs. | BUILT | `municipality/MunicipalityController.java`; proven by `MunicipalityControllerTest` |
+| An uploaded original is never kept. HEIC must be a file while it is converted: it is in a private temporary folder for at most 20 seconds, and the folder is always deleted. | BUILT | `imaging/HeicConverter.java`; proven by `HeicConverterTest` |
+| `X-Forwarded-*` headers are trusted, so that links say `https` behind the tunnel. This is only safe while the backend can be reached just via localhost and the tunnel: never open its port to a network. | BUILT | `backend/src/main/resources/application.properties`, `docker-compose.yml` (binds to `127.0.0.1`) |
 | Only the health actuator endpoint is exposed. | BUILT | `backend/src/main/resources/application.properties` |
 | Images sent to the AI have their metadata (GPS, camera) removed first. Licence plates are removed from AI text. | BUILT | `ai/MetadataStripper.java`, `ai/LicensePlateRedactor.java` |
 

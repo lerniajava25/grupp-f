@@ -39,6 +39,7 @@ public record ImageAnalysisResponse(
                 LocalDateTime capturedAt,
         @Schema(description = "EXIF orientation 1–8", nullable = true, example = "6")
                 Integer orientation,
+        @Schema(description = "Suggested position and where it comes from") ImageLocation location,
         @Schema(
                         description =
                                 "AI suggestion; null if the AI failed, timed out or is out of"

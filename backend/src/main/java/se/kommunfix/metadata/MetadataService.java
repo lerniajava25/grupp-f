@@ -7,7 +7,11 @@ import com.drew.metadata.exif.ExifIFD0Directory;
 import com.drew.metadata.exif.ExifSubIFDDirectory;
 import com.drew.metadata.exif.GpsDirectory;
 import java.io.ByteArrayInputStream;
+import java.time.DateTimeException;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
@@ -16,8 +20,7 @@ import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
 
 /**
- * Reads EXIF/GPS metadata from uploaded images (JPEG, PNG, WebP; HEIC can be read too, but HEIC
- * uploads are rejected) with metadata-extractor.
+ * Reads EXIF/GPS metadata from uploaded images (JPEG, PNG, WebP and HEIC) with metadata-extractor.
  *
  * <p>Missing or broken metadata never throws: the affected values are simply empty. Nothing is
  * logged, because GPS position and capture time are personal data (GDPR).
@@ -29,6 +32,9 @@ public class MetadataService {
     private static final DateTimeFormatter EXIF_DATE =
             DateTimeFormatter.ofPattern("uuuu:MM:dd HH:mm:ss")
                     .withResolverStyle(ResolverStyle.STRICT);
+
+    /** For photos without OffsetTimeOriginal: the app is used in Sweden. */
+    private static final ZoneId SWEDEN = ZoneId.of("Europe/Stockholm");
 
     /** Below this, both coordinates count as 0,0 ("null island"): a typical bogus GPS value. */
     private static final double NULL_ISLAND_TOLERANCE = 1e-7;
@@ -48,7 +54,8 @@ public class MetadataService {
                 position.map(GeoLocation::getLatitude),
                 position.map(GeoLocation::getLongitude),
                 safely(() -> capturedAt(metadata)),
-                safely(() -> orientation(metadata)));
+                safely(() -> orientation(metadata)),
+                safely(() -> originalTakenAt(metadata)));
     }
 
     /** Both coordinates in range, and not 0,0. */
@@ -86,6 +93,24 @@ public class MetadataService {
         return original.isPresent()
                 ? original
                 : parse(exif.getString(ExifSubIFDDirectory.TAG_DATETIME_DIGITIZED));
+    }
+
+    static Optional<Instant> originalTakenAt(Metadata metadata) {
+        ExifSubIFDDirectory exif = metadata.getFirstDirectoryOfType(ExifSubIFDDirectory.class);
+        if (exif == null) {
+            return Optional.empty();
+        }
+        ZoneId zone = zone(exif.getString(ExifSubIFDDirectory.TAG_TIME_ZONE_ORIGINAL));
+        return parse(exif.getString(ExifSubIFDDirectory.TAG_DATETIME_ORIGINAL))
+                .map(taken -> taken.atZone(zone).toInstant());
+    }
+
+    private static ZoneId zone(String offset) {
+        try {
+            return offset == null ? SWEDEN : ZoneOffset.of(offset.trim());
+        } catch (DateTimeException e) {
+            return SWEDEN;
+        }
     }
 
     private static Optional<LocalDateTime> parse(String value) {
