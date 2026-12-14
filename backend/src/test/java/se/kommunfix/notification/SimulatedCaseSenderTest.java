@@ -24,6 +24,7 @@ class SimulatedCaseSenderTest {
         return new CaseMessage(
                 CASE_ID,
                 "kommun-1480@kommunfix.example",
+                "Göteborg",
                 "Anna Anderssons gatlykta",
                 "Gatubelysning",
                 "Lyktan utanför Storgatan 1 lyser inte.",
@@ -44,6 +45,7 @@ class SimulatedCaseSenderTest {
         assertThat(output)
                 .contains(CASE_ID.toString())
                 .doesNotContain("kommun-1480")
+                .doesNotContain("Göteborg")
                 .doesNotContain("Anna")
                 .doesNotContain("Storgatan")
                 .doesNotContain("57.7066")
@@ -65,6 +67,7 @@ class SimulatedCaseSenderTest {
                 .doesNotContain("Anna")
                 .doesNotContain("Storgatan")
                 .doesNotContain("57.7066")
-                .doesNotContain("kommun-1480");
+                .doesNotContain("kommun-1480")
+                .doesNotContain("Göteborg");
     }
 }

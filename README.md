@@ -2,7 +2,8 @@
 
 > **Status:** early development. The backend exposes `GET /api/health`, `POST /api/images/analyze`
 > ([docs/api-images.md](docs/api-images.md)) and the case API: create, read, approve and history
-> under `/api/cases`, with delivery to a simulated recipient in the background (automatic retries)
+> under `/api/cases`, with delivery in the background (automatic retries) by email to a local test mailbox
+> (MailDev) or to a simulated recipient
 > ([docs/api-cases.md](docs/api-cases.md)), and `POST /api/municipalities/lookup`
 > ([docs/api-municipalities.md](docs/api-municipalities.md)). The registry holds Sweden's 290
 > municipalities with Lantmäteriet's borders; every new case gets the municipality at its position
@@ -91,7 +92,7 @@ More detail, including the development rules, is in [AGENTS.md](AGENTS.md).
 - EXIF/GPS extraction, with manual map positioning as fallback
 - AI suggestions for title, description and category, editable by the user
 - Municipality lookup from boundaries in PostGIS
-- User approves → case sent to a **simulated recipient** (or a test mailbox)
+- User approves → case sent by email to a **test mailbox** (MailDev) or to a **simulated recipient**
 - Case saved with status history
 
 **Later**
@@ -129,8 +130,11 @@ Try the image analysis locally, without a frontend. You need Docker and JDK 25 (
    For real AI suggestions, put your own free Gemini key in `.env`: `GOOGLE_API_KEY=...`
    ([how to get one](#ai-analysis-with-gemini-gdpr)). Without a key you get a fixed placeholder
    suggestion.
-2. **Start the services:** `docker compose up -d`. This starts PostGIS and Garage, and
-   `garage-init` creates the bucket and the backend's S3 key from `.env` automatically.
+2. **Start the services:** `docker compose up -d`. This starts PostGIS, Garage and MailDev, and
+   `garage-init` creates the bucket and the backend's S3 key from `.env` automatically. Submitted
+   cases arrive as email in MailDev: <http://localhost:1080> (nothing is ever relayed to a real
+   address). An `.env` from before MailDev needs the line `NOTIFICATION_SENDER=email`
+   (see `.env.example`); without it cases go to the simulated recipient.
 3. **Start the backend:** in IntelliJ, pick the **Backend** run configuration and press Run. It
    loads `.env` itself. Or run everything in Docker instead:
    `docker compose --profile app up -d --build`. The startup log says which AI is active:
@@ -195,7 +199,7 @@ The shared run configurations live in `.run/` and are committed; the rest of `.i
 # 1. Create .env with random secrets (only empty values are filled; safe to run again)
 ./scripts/init-env.sh
 
-# 2. Start PostGIS + Garage. garage-init sets up the layout, the bucket and the backend's S3 key
+# 2. Start PostGIS + Garage + MailDev (test mailbox, http://localhost:1080). garage-init sets up the layout, the bucket and the backend's S3 key
 #    from .env on first start (no manual steps).
 docker compose up -d
 

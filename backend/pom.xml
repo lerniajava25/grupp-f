@@ -72,6 +72,19 @@
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
 
+        <!-- Real email delivery of cases (se.kommunfix.notification.EmailCaseSender). The mail
+             sender is built by NotificationConfiguration, never through spring.mail.*. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+        <!-- Already in the starter (runtime scope); compile scope for the SMTP reply codes
+             (SMTPAddressFailedException) that tell a permanent error from a temporary one. -->
+        <dependency>
+            <groupId>org.eclipse.angus</groupId>
+            <artifactId>angus-mail</artifactId>
+        </dependency>
+
         <!-- Image storage in Garage through the S3 API (includes the presigner). -->
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
