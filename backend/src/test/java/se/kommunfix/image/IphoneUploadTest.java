@@ -116,7 +116,7 @@ class IphoneUploadTest {
             throws Exception {
         MockMultipartHttpServletRequestBuilder request = multipart("/api/images/analyze");
         request.file(new MockMultipartFile("file", "IMG_0001", contentType, bytes));
-        for (int i = 0; i < position.length; i += 2) {
+        for (int i = 0; i + 1 < position.length; i += 2) {
             request.param(position[i], position[i + 1]);
         }
         return mvc.perform(request);
