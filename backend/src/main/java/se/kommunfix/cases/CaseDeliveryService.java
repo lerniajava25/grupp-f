@@ -1,6 +1,7 @@
 package se.kommunfix.cases;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionOperations;
 import se.kommunfix.notification.CaseMessage;
 import se.kommunfix.notification.CaseSender;
+import se.kommunfix.notification.PermanentDeliveryFailureException;
 
 /**
  * Delivers submitted cases in the background, with automatic retries (docs/case-lifecycle.md).
@@ -28,20 +30,34 @@ import se.kommunfix.notification.CaseSender;
  *       transaction commits the cases are no longer due.
  *   <li><b>Send</b> each claimed case, outside any transaction.
  *   <li><b>Record</b> (one transaction per case): SENT; or DELIVERY_FAILED with the next attempt
- *       booked after the policy's pause; or, after the last attempt, NEEDS_ATTENTION and one ERROR
+ *       booked after the policy's pause; or, after the last attempt or a permanent error ({@link
+ *       PermanentDeliveryFailureException}: retrying cannot help), NEEDS_ATTENTION and one ERROR
  *       log line. A case without a municipality has no recipient: it goes to NEEDS_ATTENTION at
  *       once, unsent. A result is dropped if the case was taken over meanwhile (its lease ran out
  *       and another worker started a newer attempt).
  * </ol>
  *
+ * <p>The lease must cover a whole batch (batch-size × {@link CaseSender#maxSendTime()}); the
+ * service refuses to start otherwise.
+ *
  * <p>Delivery is at least once: if the backend stops after sending but before recording, the case
  * is sent again when its lease ends. Only case ids and exception types are logged, never content.
  */
 @Service
-public class CaseDeliveryService {
+public final class CaseDeliveryService {
 
     private static final Logger log = LoggerFactory.getLogger(CaseDeliveryService.class);
     private static final String GAVE_UP = "automatic delivery gave up";
+    private static final String PERMANENT = "delivery failed permanently";
+
+    /** What one attempt gave. */
+    private enum Outcome {
+        DELIVERED,
+        /** Not delivered; another attempt may work (the normal retries). */
+        FAILED,
+        /** Not delivered, and retrying cannot help: the remaining attempts are skipped. */
+        FAILED_PERMANENTLY
+    }
 
     private final CaseRepository repository;
     private final CaseSender sender;
@@ -60,12 +76,32 @@ public class CaseDeliveryService {
             DeliveryProperties properties,
             Clock clock,
             TransactionOperations transactions) {
+        requireLeaseCoversBatch(sender, properties);
         this.repository = repository;
         this.sender = sender;
         this.policy = policy;
         this.properties = properties;
         this.clock = clock;
         this.transactions = transactions;
+    }
+
+    /**
+     * All cases of one batch are claimed at once with the same lease and then sent one after
+     * another, so the lease must cover the whole batch. Otherwise a case still waiting in a slow
+     * batch could be claimed and sent a second time by another worker. Checked at startup.
+     */
+    private static void requireLeaseCoversBatch(CaseSender sender, DeliveryProperties properties) {
+        Duration batch = sender.maxSendTime().multipliedBy(properties.batchSize());
+        if (batch.compareTo(properties.lease()) >= 0) {
+            throw new IllegalStateException(
+                    "kommunfix.delivery.batch-size ("
+                            + properties.batchSize()
+                            + ") × the sender's longest send ("
+                            + sender.maxSendTime()
+                            + ") must stay below kommunfix.delivery.lease ("
+                            + properties.lease()
+                            + "): lower the batch size or raise the lease");
+        }
     }
 
     /**
@@ -107,9 +143,9 @@ public class CaseDeliveryService {
     }
 
     private void deliver(Claim claim) {
-        boolean delivered = send(claim);
+        Outcome outcome = send(claim);
         try {
-            transactions.executeWithoutResult(status -> record(claim, delivered));
+            transactions.executeWithoutResult(status -> record(claim, outcome));
         } catch (RuntimeException e) {
             // Not saved: the case is due again when its lease ends. Only the type is logged: a
             // database message can quote the row's content.
@@ -121,21 +157,30 @@ public class CaseDeliveryService {
         }
     }
 
-    /** One delivery attempt. Any exception from the sender means "not delivered". */
-    private boolean send(Claim claim) {
+    /**
+     * One delivery attempt. Any exception from the sender means "not delivered"; a {@link
+     * PermanentDeliveryFailureException} means that retrying cannot help either.
+     */
+    private Outcome send(Claim claim) {
         try {
             sender.send(claim.message());
-            return true;
+            return Outcome.DELIVERED;
+        } catch (PermanentDeliveryFailureException e) {
+            log.warn(
+                    "Delivery of case {} failed permanently ({})",
+                    claim.caseId(),
+                    e.getClass().getSimpleName());
+            return Outcome.FAILED_PERMANENTLY;
         } catch (RuntimeException e) {
             log.warn(
                     "Delivery of case {} failed ({})",
                     claim.caseId(),
                     e.getClass().getSimpleName());
-            return false;
+            return Outcome.FAILED;
         }
     }
 
-    private void record(Claim claim, boolean delivered) {
+    private void record(Claim claim, Outcome outcome) {
         Optional<Case> found = repository.findLockedById(claim.caseId());
         if (found.isEmpty()) {
             return;
@@ -148,8 +193,14 @@ public class CaseDeliveryService {
                     claim.caseId());
             return;
         }
-        if (delivered) {
+        if (outcome == Outcome.DELIVERED) {
             reported.changeStatusTo(CaseStatus.SENT);
+            return;
+        }
+        if (outcome == Outcome.FAILED_PERMANENTLY) {
+            // The attempt still shows in the history (DELIVERY_FAILED) before the case gives up.
+            reported.recordFailedDelivery();
+            giveUp(reported, PERMANENT);
             return;
         }
         Optional<Instant> next = policy.nextAttemptAt(claim.attempt(), clock.instant());

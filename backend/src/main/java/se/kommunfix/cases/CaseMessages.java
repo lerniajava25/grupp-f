@@ -11,6 +11,7 @@ final class CaseMessages {
         return new CaseMessage(
                 reported.getId(),
                 reported.getMunicipality().getContactEmail(),
+                reported.getMunicipality().getName(),
                 reported.getTitle(),
                 reported.getCategory().displayName(),
                 reported.getDescription(),

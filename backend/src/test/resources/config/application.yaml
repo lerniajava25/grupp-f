@@ -10,3 +10,8 @@ spring:
     url: jdbc:tc:postgis:17-3.7:///kommunfix?TC_DAEMON=true
     username: test
     password: test
+    # Every cached Spring test context keeps its own connection pool on this one shared container,
+    # and PostgreSQL allows 100 connections in all. With Hikari's default of 10 the suite ran out
+    # ("too many clients already") at about ten contexts; 3 per context leaves room for ~30.
+    hikari:
+      maximum-pool-size: 3
