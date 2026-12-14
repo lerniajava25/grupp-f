@@ -1,11 +1,18 @@
 package se.kommunfix.image;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.stereotype.Service;
 import se.kommunfix.ai.CaseSuggestion;
 import se.kommunfix.ai.CaseSuggestionService;
+import se.kommunfix.imaging.HeicConverter;
+import se.kommunfix.imaging.HeicConverterUnavailableException;
 import se.kommunfix.imaging.JpegNormalizer;
 import se.kommunfix.imaging.NormalizedImage;
 import se.kommunfix.imaging.UnreadableImageException;
@@ -22,8 +29,9 @@ import se.kommunfix.storage.StoredObject;
  * Analyses an uploaded image. The original is never stored (GDPR data minimisation):
  *
  * <ol>
- *   <li>validate the upload (JPEG, PNG or WebP by signature, at most 10 MB; HEIC is rejected),
+ *   <li>validate the upload (JPEG, PNG, WebP or HEIC by signature, at most 10 MB),
  *   <li>read EXIF/GPS from the upload (returned to the client, never stored with the image),
+ *   <li>convert HEIC to JPEG ({@link HeicConverter}),
  *   <li>convert it to an upright JPEG of at most 2560 px, quality 0.88, without any metadata
  *       ({@link JpegNormalizer#forStorage()}), and store only that JPEG,
  *   <li>make the AI copy from the stored JPEG; the AI never gets GPS or other metadata.
@@ -32,6 +40,7 @@ import se.kommunfix.storage.StoredObject;
  * An AI failure only means {@code suggestion: null}, never an error response.
  */
 @Service
+@Import(ImageConfiguration.class)
 public class ImageAnalysisService {
 
     private static final Logger LOG = LoggerFactory.getLogger(ImageAnalysisService.class);
@@ -39,29 +48,77 @@ public class ImageAnalysisService {
     private final MetadataService metadataService;
     private final StorageService storageService;
     private final ObjectProvider<CaseSuggestionService> suggestions;
+    private final HeicConverter heicConverter;
+    private final LocationResolver locations;
+    private final Clock clock;
     private final ImageValidator validator = new ImageValidator();
     private final JpegNormalizer normalizer = JpegNormalizer.forStorage();
 
+    @Autowired
+    ImageAnalysisService(
+            MetadataService metadataService,
+            StorageService storageService,
+            ObjectProvider<CaseSuggestionService> suggestions,
+            HeicConverter heicConverter,
+            LocationResolver locations) {
+        this(
+                metadataService,
+                storageService,
+                suggestions,
+                heicConverter,
+                locations,
+                Clock.systemUTC());
+    }
+
+    /** Default settings. */
     public ImageAnalysisService(
             MetadataService metadataService,
             StorageService storageService,
             ObjectProvider<CaseSuggestionService> suggestions) {
+        this(
+                metadataService,
+                storageService,
+                suggestions,
+                new HeicConverter(HeicConverter.DEFAULT_COMMAND, HeicConverter.DEFAULT_TIMEOUT),
+                new LocationResolver(LocationResolver.DEFAULT_MAX_AGE));
+    }
+
+    ImageAnalysisService(
+            MetadataService metadataService,
+            StorageService storageService,
+            ObjectProvider<CaseSuggestionService> suggestions,
+            HeicConverter heicConverter,
+            LocationResolver locations,
+            Clock clock) {
         this.metadataService = metadataService;
         this.storageService = storageService;
         this.suggestions = suggestions;
+        this.heicConverter = heicConverter;
+        this.locations = locations;
+        this.clock = clock;
+    }
+
+    /** Without a device position. */
+    public ImageAnalysisResponse analyze(byte[] bytes, String contentType) {
+        return analyze(bytes, contentType, Optional.empty());
     }
 
     /**
+     * @param device the device's position at the upload, if the client sent it
      * @throws InvalidImageException if the file is not an accepted image or cannot be decoded
+     * @throws HeicNotConvertedException if the image is HEIC and cannot be converted right now
      */
-    public ImageAnalysisResponse analyze(byte[] bytes, String contentType) {
-        ImageType type = validator.validate(bytes, contentType);
+    public ImageAnalysisResponse analyze(
+            byte[] bytes, String contentType, Optional<DevicePosition> device) {
+        Instant uploadedAt = clock.instant();
+        boolean heic = ImageType.isHeic(bytes) && bytes.length <= ImageValidator.MAX_SIZE_BYTES;
+        String type = heic ? "image/heic" : validate(bytes, contentType).contentType();
         ImageMetadata metadata = metadataService.extract(bytes);
-        NormalizedImage normalized = normalize(bytes, type);
+        NormalizedImage normalized = normalize(bytes, type, heic);
         StoredImage stored = storageService.store(normalized.jpeg(), NormalizedImage.CONTENT_TYPE);
         LOG.info(
                 "Stored image: {} {}x{} -> JPEG {}x{}, {} bytes (original not stored)",
-                type.contentType(),
+                type,
                 normalized.sourceWidth(),
                 normalized.sourceHeight(),
                 normalized.width(),
@@ -75,6 +132,7 @@ public class ImageAnalysisService {
                 metadata.longitude().orElse(null),
                 metadata.capturedAt().orElse(null),
                 metadata.orientation().orElse(null),
+                locations.resolve(metadata, device, uploadedAt),
                 suggestion(normalized.jpeg(), stored.contentType()));
     }
 
@@ -92,15 +150,37 @@ public class ImageAnalysisService {
         return storageService.open(objectKey).orElseThrow(ImageNotFoundException::new);
     }
 
-    private NormalizedImage normalize(byte[] bytes, ImageType type) {
-        try {
-            return normalizer.normalize(bytes, type.contentType());
-        } catch (UnreadableImageException e) {
-            LOG.warn("Upload rejected: {} {}", type.contentType(), e.getMessage());
-            throw new InvalidImageException(
-                    InvalidImageException.Reason.UNREADABLE,
-                    "The image could not be read. Save it again as JPEG and try once more.");
+    /**
+     * Validates everything but HEIC. iOS may convert a photo to JPEG and still call it HEIC, so
+     * then only the content counts.
+     */
+    private ImageType validate(byte[] bytes, String contentType) {
+        if (bytes.length == 0
+                || bytes.length > ImageValidator.MAX_SIZE_BYTES
+                || !ImageType.isHeicContentType(contentType)) {
+            return validator.validate(bytes, contentType);
         }
+        return ImageType.detect(bytes).orElseThrow(ImageAnalysisService::unreadable);
+    }
+
+    private NormalizedImage normalize(byte[] bytes, String type, boolean heic) {
+        try {
+            return heic
+                    ? normalizer.normalizeUpright(heicConverter.toJpeg(bytes))
+                    : normalizer.normalize(bytes, type);
+        } catch (UnreadableImageException e) {
+            LOG.warn("Upload rejected: {} {}", type, e.getMessage());
+            throw unreadable();
+        } catch (HeicConverterUnavailableException e) {
+            LOG.error("HEIC upload failed: {}", e.getMessage());
+            throw new HeicNotConvertedException();
+        }
+    }
+
+    private static InvalidImageException unreadable() {
+        return new InvalidImageException(
+                InvalidImageException.Reason.UNREADABLE,
+                "The image could not be read. Save it again as JPEG and try once more.");
     }
 
     /**

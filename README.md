@@ -139,7 +139,7 @@ Try the image analysis locally, without a frontend. You need Docker and JDK 25 (
    loads `.env` itself. Or run everything in Docker instead:
    `docker compose --profile app up -d --build`. The startup log says which AI is active:
    `AI analysis: Gemini (model …, fallback …)` or `AI analysis: FAKE analyzer …`. Images can be
-   JPEG, PNG or WebP; HEIC is rejected, see [Image formats](#image-formats-no-heic).
+   JPEG, PNG, WebP or HEIC, see [Image formats](#image-formats).
 4. **Open Swagger UI** at <http://localhost:8080/swagger-ui.html> → **POST /api/images/analyze** →
    **Try it out** → choose an image → **Execute**. The response shows the metadata (GPS, time) and
    the AI `suggestion`.
@@ -167,7 +167,8 @@ curl -sS -X POST http://localhost:8080/api/images/analyze \
 - *`suggestion` is `null`:* Gemini failed, timed out or the free quota is used up (HTTP 429), also
   after two retries and the fallback model. The backend log says why: for Gemini the root cause,
   the HTTP status and Google's error code and message.
-- *400 "HEIC stöds inte":* save the photo as JPEG first, see [Image formats](#image-formats-no-heic).
+- *503 "HEIC kan inte konverteras just nu":* the backend runs outside Docker without libheif, see
+  [Image formats](#image-formats).
 - *Start over:* `docker compose down -v` wipes all local data. The next `up` sets everything up again.
 
 ## Quick start
@@ -257,15 +258,15 @@ other error, the API still answers `200` with `"suggestion": null`.
   data processing agreement) **or another provider**. The provider sits behind the `ImageAnalyzer`
   interface in `se.kommunfix.ai`, so it can be replaced without touching other packages.
 
-### Image formats (no HEIC)
+### Image formats
 
-The backend accepts **JPEG, PNG and WebP** (at most 10 MB), all decoded in pure Java, so nothing
-native needs to be installed. **HEIC/HEIF** (the iPhone camera's default) is rejected with `400`,
-`reason: UNSUPPORTED_TYPE` and the detail *"HEIC stöds inte. Spara bilden som JPEG (mobilens
-webbläsare gör det oftast automatiskt)."* Uploading from the phone's browser usually works anyway:
-iOS converts HEIC photos to JPEG when a web page asks for an image. For curl or Swagger, convert
-the file first, e.g. `sips -s format jpeg photo.heic --out photo.jpg` (macOS) or
-`magick photo.heic photo.jpg`.
+The backend accepts **JPEG, PNG, WebP and HEIC** (at most 10 MB). Java decodes the first three
+itself. **HEIC** (the iPhone camera's default) is converted by `heif-convert` from libheif, which is
+in the backend's Docker image.
+
+When you run the backend in IntelliJ or with Maven, HEIC needs libheif on your computer: `brew install
+libheif` on macOS. If the backend still does not find it, set `HEIF_CONVERT` in `.env` to the full
+path (`which heif-convert`). Without it a HEIC upload gets `503`; everything else works.
 
 ### From the command line
 

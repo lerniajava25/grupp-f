@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.media.SchemaProperty;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.io.IOException;
+import java.util.Optional;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -48,29 +50,61 @@ public class ImageController {
     @Operation(
             summary = "Analyse an image: metadata, private storage and an AI suggestion",
             description =
-                    "Uploads one JPEG, PNG or WebP image (at most 10 MB) as multipart field"
-                            + " `file`; HEIC is rejected (400). Reads EXIF/GPS from the upload, then"
+                    "Uploads one JPEG, PNG, WebP or HEIC image (at most 10 MB) as multipart field"
+                            + " `file`. HEIC (iPhone) is converted to JPEG. Reads EXIF/GPS from the upload, then"
                             + " stores only an upright JPEG copy (at most 2560 px, no metadata) privately"
                             + " (random UUID key, the filename and the original are never stored) and"
                             + " asks the AI for a suggested title, description and category. The AI"
                             + " gets a smaller copy of the stored JPEG. `suggestion` is null when the AI"
-                            + " fails, times out or is out of quota.")
+                            + " fails, times out or is out of quota. Send the device's position too:"
+                            + " `location` then uses it for a new photo without GPS"
+                            + " (`source`: EXIF, DEVICE or NONE).")
     @io.swagger.v3.oas.annotations.parameters.RequestBody(
             required = true,
             content =
                     @Content(
                             mediaType = MediaType.MULTIPART_FORM_DATA_VALUE,
                             schema = @Schema(type = "object", requiredProperties = "file"),
-                            schemaProperties =
-                                    @SchemaProperty(
-                                            name = "file",
-                                            schema =
-                                                    @Schema(
-                                                            type = "string",
-                                                            format = "binary",
-                                                            description =
-                                                                    "JPEG, PNG or WebP, at most"
-                                                                            + " 10 MB (no HEIC)"))))
+                            schemaProperties = {
+                                @SchemaProperty(
+                                        name = "file",
+                                        schema =
+                                                @Schema(
+                                                        type = "string",
+                                                        format = "binary",
+                                                        description =
+                                                                "JPEG, PNG, WebP or HEIC, at most"
+                                                                        + " 10 MB")),
+                                @SchemaProperty(
+                                        name = "latitude",
+                                        schema =
+                                                @Schema(
+                                                        type = "number",
+                                                        minimum = "-90",
+                                                        maximum = "90",
+                                                        description =
+                                                                "The device's WGS84 latitude; only"
+                                                                        + " with longitude")),
+                                @SchemaProperty(
+                                        name = "longitude",
+                                        schema =
+                                                @Schema(
+                                                        type = "number",
+                                                        minimum = "-180",
+                                                        maximum = "180",
+                                                        description =
+                                                                "The device's WGS84 longitude; only"
+                                                                        + " with latitude")),
+                                @SchemaProperty(
+                                        name = "accuracyMeters",
+                                        schema =
+                                                @Schema(
+                                                        type = "number",
+                                                        minimum = "0",
+                                                        description =
+                                                                "Accuracy of the device's position"
+                                                                        + " in metres"))
+                            }))
     @ApiResponse(
             responseCode = "200",
             description = "Image stored and analysed",
@@ -81,26 +115,16 @@ public class ImageController {
     @ApiResponse(
             responseCode = "400",
             description =
-                    "No `file` part, an empty file, an unsupported format (including HEIC), a"
+                    "No `file` part, an empty file, an unsupported format, a"
                             + " declared content type that does not match the file, or an image that"
                             + " cannot be decoded (`reason`: EMPTY, UNSUPPORTED_TYPE,"
-                            + " CONTENT_MISMATCH, UNREADABLE)",
+                            + " CONTENT_MISMATCH, UNREADABLE). Also an invalid position (`title`:"
+                            + " Ogiltig position)",
             content =
                     @Content(
                             mediaType = PROBLEM,
                             schema = @Schema(implementation = ProblemDetail.class),
                             examples = {
-                                @ExampleObject(
-                                        name = "HEIC",
-                                        value =
-                                                """
-                                                {"type":"about:blank","title":"Ogiltig bild",\
-                                                "status":400,"detail":"HEIC stöds inte. Spara\
-                                                 bilden som JPEG (mobilens webbläsare gör det\
-                                                 oftast automatiskt).",\
-                                                "instance":"/api/images/analyze",\
-                                                "reason":"UNSUPPORTED_TYPE"}\
-                                                """),
                                 @ExampleObject(
                                         name = "CONTENT_MISMATCH",
                                         value =
@@ -129,9 +153,21 @@ public class ImageController {
                                                     "detail":"The upload is larger than the maximum of 10 MB.",\
                                                     "instance":"/api/images/analyze"}\
                                                     """)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "The image is HEIC and cannot be converted right now; JPEG still works",
+            content =
+                    @Content(
+                            mediaType = PROBLEM,
+                            schema = @Schema(implementation = ProblemDetail.class)))
     public ImageAnalysisResponse analyze(
-            @Parameter(hidden = true) @RequestPart("file") MultipartFile file) throws IOException {
-        return service.analyze(file.getBytes(), file.getContentType());
+            @Parameter(hidden = true) @RequestPart("file") MultipartFile file,
+            @Parameter(hidden = true) @RequestParam(required = false) String latitude,
+            @Parameter(hidden = true) @RequestParam(required = false) String longitude,
+            @Parameter(hidden = true) @RequestParam(required = false) String accuracyMeters)
+            throws IOException {
+        Optional<DevicePosition> device = DevicePosition.parse(latitude, longitude, accuracyMeters);
+        return service.analyze(file.getBytes(), file.getContentType(), device);
     }
 
     /**

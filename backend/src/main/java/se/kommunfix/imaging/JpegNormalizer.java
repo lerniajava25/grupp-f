@@ -32,8 +32,8 @@ import javax.imageio.stream.ImageOutputStream;
  * has no EXIF, GPS or other metadata.
  *
  * <p>Used twice: {@link #forStorage()} makes the only copy that is stored (GDPR data minimisation:
- * originals are never stored), and the AI copy is made from that stored JPEG. HEIC is not
- * supported.
+ * originals are never stored), and the AI copy is made from that stored JPEG. HEIC is converted
+ * first, by {@link HeicConverter}.
  */
 public final class JpegNormalizer {
 
@@ -95,6 +95,16 @@ public final class JpegNormalizer {
      */
     public NormalizedImage normalize(byte[] image, String contentType)
             throws UnreadableImageException {
+        return normalize(image, contentType, exifOrientation(image));
+    }
+
+    /** For a JPEG whose pixels are already upright, whatever its EXIF orientation says. */
+    public NormalizedImage normalizeUpright(byte[] jpeg) throws UnreadableImageException {
+        return normalize(jpeg, "image/jpeg", 1);
+    }
+
+    private NormalizedImage normalize(byte[] image, String contentType, int orientation)
+            throws UnreadableImageException {
         String type = normalise(contentType);
         if (image == null || image.length == 0 || type == null) {
             throw new UnreadableImageException("empty image or unknown content type");
@@ -107,7 +117,7 @@ public final class JpegNormalizer {
         }
         try {
             BufferedImage decoded = decode(image, type);
-            BufferedImage upright = scaleAndOrient(decoded, exifOrientation(image), maxSide);
+            BufferedImage upright = scaleAndOrient(decoded, orientation, maxSide);
             return new NormalizedImage(
                     encodeJpeg(upright),
                     upright.getWidth(),
@@ -154,6 +164,9 @@ public final class JpegNormalizer {
 
     /** EXIF orientation 1–8, or 1 if missing, invalid or unreadable. */
     private static int exifOrientation(byte[] image) {
+        if (image == null) {
+            return 1;
+        }
         try {
             Metadata metadata = ImageMetadataReader.readMetadata(new ByteArrayInputStream(image));
             for (ExifIFD0Directory exif : metadata.getDirectoriesOfType(ExifIFD0Directory.class)) {

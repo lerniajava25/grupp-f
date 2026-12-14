@@ -210,24 +210,6 @@ class ImageAnalyzeControllerTest {
     // ---------------------------------------------------------------- 400
 
     @Test
-    void heicIs400WithASwedishHintAndIsNeverStored() throws Exception {
-        ResultActions result =
-                upload(
-                        "file",
-                        "IMG_0001.HEIC",
-                        "image/heic",
-                        fixture("/metadata/heic-with-gps.heic"));
-        problem(result, 400, "Ogiltig bild");
-        result.andExpect(jsonPath("$.reason").value("UNSUPPORTED_TYPE"))
-                .andExpect(
-                        jsonPath("$.detail")
-                                .value(
-                                        "HEIC stöds inte. Spara bilden som JPEG (mobilens"
-                                                + " webbläsare gör det oftast automatiskt)."));
-        verifyNoInteractions(s3);
-    }
-
-    @Test
     void anImageThatCannotBeDecodedIs400AndIsNeverStored() throws Exception {
         ResultActions result =
                 upload("file", "x.jpg", "image/jpeg", JpegNormalizerTest.brokenJpeg());

@@ -44,7 +44,6 @@ class AiImageSupportLogTest {
     @Test
     void theDockerImageNeedsNoNativeLibrary() throws Exception {
         assertThat(Files.readString(repoFile("backend/Dockerfile")))
-                .doesNotContain("libheif")
                 .doesNotContain("--enable-native-access")
                 .doesNotContain("java.library.path");
     }

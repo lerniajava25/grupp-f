@@ -79,7 +79,7 @@ class AiConfiguration {
     }
 
     static String describeImageSupport() {
-        return "AI image copy: decodes JPEG, PNG, WebP (HEIC uploads are rejected); made from the"
+        return "AI image copy: decodes JPEG, PNG, WebP (HEIC is converted to JPEG first); made from the"
                 + " stored JPEG (max "
                 + se.kommunfix.imaging.JpegNormalizer.STORED_MAX_SIDE
                 + " px), sent at max "

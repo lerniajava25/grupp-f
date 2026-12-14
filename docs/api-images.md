@@ -17,11 +17,18 @@ annotations, with the request, response and error schemas. See README, "Testa sj
 
 ### Request
 
-`Content-Type: multipart/form-data` with one field:
+`Content-Type: multipart/form-data`:
 
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
-| `file` | file | yes | JPEG, PNG or WebP, at most **10 MB**. **HEIC/HEIF is rejected** (400, see Errors). The format is checked by the file's signature (magic bytes), and the part's declared content type must match it. |
+| `file` | file | yes | JPEG, PNG, WebP or HEIC (the iPhone camera's format), at most **10 MB**. The format is checked by the file's signature (magic bytes), and the part's declared content type must match it. Phones often get the type wrong for HEIC, so there only the signature counts. |
+| `latitude` | number | no | The device's position at the upload, WGS84, -90 to 90. Send it together with `longitude`. |
+| `longitude` | number | no | -180 to 180. |
+| `accuracyMeters` | number | no | Accuracy of that position, at least 0. Only together with the position. |
+
+Send the device's position whenever the user allows it: the backend decides if it can be used, see
+[`location`](#location). Send it as form fields, never in the URL, where it could end up in logs. An
+empty field counts as missing.
 
 The client's filename is never used or stored (it can contain personal data). The object gets a
 random UUID as key.
@@ -39,6 +46,12 @@ random UUID as key.
   "longitude": 11.9668,
   "capturedAt": "2026-11-20T14:30:15",
   "orientation": 6,
+  "location": {
+    "source": "EXIF",
+    "latitude": 57.7066,
+    "longitude": 11.9668,
+    "accuracyMeters": null
+  },
   "suggestion": {
     "title": "Trasig gatlykta",
     "description": "Gatlyktan vid gångvägen lyser inte och glaset är krossat.",
@@ -51,15 +64,34 @@ random UUID as key.
 | Field | Type | Notes |
 |-------|------|-------|
 | `objectKey` | string (UUID) | Key of the stored object. Read it later through a short-lived presigned URL; objects are never public. |
-| `contentType` | string | Format of the stored object: always `image/jpeg` (also for PNG and WebP uploads). |
+| `contentType` | string | Format of the stored object: always `image/jpeg` (also for PNG, WebP and HEIC uploads). |
 | `size` | number | Bytes of the stored JPEG (not of the upload). |
 | `latitude`, `longitude` | number or `null` | WGS84 decimal degrees from EXIF GPS (south/west negative). Both `null` if missing, impossible or 0,0. |
 | `capturedAt` | string or `null` | EXIF `DateTimeOriginal`, ISO-8601 local date-time **without time zone** (EXIF stores the camera's local time). |
 | `orientation` | number or `null` | EXIF orientation 1–8. |
+| `location` | object | The position to start from on the map, see below. |
 | `suggestion` | object or `null` | AI suggestion, see below. |
 
 Missing metadata is `null`, never an absent field. GPS position and capture time are personal data:
 they are returned only to the uploader and never logged.
+
+#### `location`
+
+iPhones often remove GPS from a photo that is uploaded from the browser. For a photo taken just
+before the upload, the device's position is then a good replacement. For an old photo it is not: the
+user has probably left the place.
+
+| `source` | When | Position |
+|----------|------|----------|
+| `EXIF` | The image has GPS. Always wins. | From the image. |
+| `DEVICE` | No GPS in the image, a device position was sent, and the photo was taken **at most 15 minutes before** the upload. | From the request, with `accuracyMeters` if sent. |
+| `NONE` | Everything else: an old photo, no capture time, a capture time in the future, or no device position. | All `null`. The user places the pin on the map. |
+
+- The capture time is EXIF `DateTimeOriginal` with `OffsetTimeOriginal`. Without an offset it is read
+  as Swedish time. No other date in the image is used.
+- The limit is `kommunfix.image.device-position-max-age` (default `15m`) in `application.properties`.
+- The top-level `latitude` and `longitude` are still only the GPS in the image. Use `location` for
+  the map.
 
 #### `suggestion`
 
@@ -85,9 +117,11 @@ The suggestion is only a suggestion: the user reviews and edits it before sendin
 
 **What is stored: a normalised JPEG, never the original.** `ImageAnalysisService`:
 
-1. **Validates** the upload: JPEG, PNG or WebP by file signature, at most 10 MB. HEIC/HEIF is
-   rejected (400).
+1. **Validates** the upload: JPEG, PNG, WebP or HEIC by file signature, at most 10 MB.
 2. **Reads EXIF/GPS from the upload** (`MetadataService`). These values go into the response only.
+   HEIC is then **converted to JPEG** (`HeicConverter`): it runs `heif-convert` from libheif, which is
+   in the backend's Docker image, for at most 20 s. The program needs the image as a file, so the
+   original is briefly in a private temporary folder, which is always deleted.
 3. **Normalises** it with `JpegNormalizer.forStorage()`: decodes it (JPEG, PNG, and WebP through
    TwelveMonkeys, all pure Java), turns it upright with the EXIF orientation (all 8 values),
    downscales it to at most **2560 px** on the longest side (never upscaled, aspect ratio kept)
@@ -139,14 +173,14 @@ Errors are [RFC 7807](https://www.rfc-editor.org/rfc/rfc7807) problem details wi
 |--------|---------|------|----------|
 | 400 | `Fil saknas` | No `file` part, or the request is not `multipart/form-data`. | – |
 | 400 | `Ogiltig bild` | Empty file. | `EMPTY` |
-| 400 | `Ogiltig bild` | HEIC/HEIF (declared or by its signature). `detail` (Swedish, for the user): *"HEIC stöds inte. Spara bilden som JPEG (mobilens webbläsare gör det oftast automatiskt)."* | `UNSUPPORTED_TYPE` |
-| 400 | `Ogiltig bild` | Not JPEG/PNG/WebP by its signature (or an unsupported declared type). | `UNSUPPORTED_TYPE` |
+| 400 | `Ogiltig position` | `latitude`, `longitude` or `accuracyMeters` is not a number in range, or only one of the coordinates is sent. | – |
+| 400 | `Ogiltig bild` | Not JPEG/PNG/WebP/HEIC by its signature (or an unsupported declared type). | `UNSUPPORTED_TYPE` |
 | 400 | `Ogiltig bild` | The declared content type does not match the file's content. | `CONTENT_MISMATCH` |
 | 400 | `Ogiltig bild` | Valid signature, but the image cannot be decoded (e.g. a truncated file). | `UNREADABLE` |
 | 413 | `Bilden är för stor` | Larger than 10 MB. Usually rejected while uploading (multipart limit, no `reason`); `reason: TOO_LARGE` if it got through to validation. | – / `TOO_LARGE` |
+| 503 | `HEIC kan inte konverteras just nu` | `heif-convert` is missing (e.g. the backend runs outside Docker) or took too long. JPEG, PNG and WebP still work. | – |
 
-`detail` explains the problem in English (the HEIC message is Swedish, as users see it) and never
-echoes client input (no filenames).
+`detail` explains the problem in English and never echoes client input (no filenames or positions).
 Nothing is stored when a request fails.
 
 Limits (`application.properties`): `spring.servlet.multipart.max-file-size=10MB` (the same limit as
@@ -159,6 +193,11 @@ upload gets the 413 response instead of a reset connection).
 # Success
 curl -sS -X POST http://localhost:8080/api/images/analyze \
   -F "file=@photo.jpg;type=image/jpeg"
+
+# A photo without GPS, with the device's position
+curl -sS -X POST http://localhost:8080/api/images/analyze \
+  -F "file=@photo.heic;type=image/heic" \
+  -F "latitude=57.7066" -F "longitude=11.9668" -F "accuracyMeters=12"
 
 # 400: wrong declared type
 curl -sS -X POST http://localhost:8080/api/images/analyze \
