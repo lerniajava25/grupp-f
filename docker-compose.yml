@@ -54,6 +54,15 @@ services:
       - ./infra/garage/init.sh:/init.sh:ro
     restart: "no"
 
+  # Local test mailbox: catches every email the backend sends and never relays it anywhere (no
+  # MAILDEV_OUTGOING_* settings). Web UI: http://localhost:1080. Mails live in memory only.
+  maildev:
+    image: maildev/maildev:2.2.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILDEV_SMTP_PORT:-1025}:1025" # SMTP
+      - "127.0.0.1:${MAILDEV_WEB_PORT:-1080}:1080" # Web UI
+
   # Optional: the backend in Docker (profile "app"), for testing without IntelliJ.
   # Swagger UI: http://localhost:8080/swagger-ui.html
   backend:
@@ -78,6 +87,10 @@ services:
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
       GEMINI_FALLBACK_MODEL: ${GEMINI_FALLBACK_MODEL:-gemini-2.5-flash}
+      # Cases go by email to MailDev ("maildev" inside the compose network).
+      NOTIFICATION_SENDER: ${NOTIFICATION_SENDER:-email}
+      MAIL_HOST: maildev
+      MAIL_PORT: 1025
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     depends_on:
@@ -85,6 +98,8 @@ services:
         condition: service_healthy
       garage-init:
         condition: service_completed_successfully
+      maildev:
+        condition: service_started
     healthcheck:
       # The JRE image has no curl or wget, so bash makes the request.
       test:
