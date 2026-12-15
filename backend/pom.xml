@@ -25,8 +25,6 @@
         <metadata-extractor.version>2.22.0</metadata-extractor.version>
         <!-- Spring AI 2.1 is built against Spring Boot 4.2. -->
         <spring-ai.version>2.1.0</spring-ai.version>
-        <!-- springdoc 3.2 is built against Spring Boot 4.2. -->
-        <springdoc.version>3.2.1</springdoc.version>
         <twelvemonkeys.version>3.15.3</twelvemonkeys.version>
         <spotless.version>3.12.0</spotless.version>
         <google-java-format.version>2.0.0</google-java-format.version>
@@ -135,14 +133,6 @@
             <groupId>com.twelvemonkeys.imageio</groupId>
             <artifactId>imageio-webp</artifactId>
             <version>${twelvemonkeys.version}</version>
-        </dependency>
-
-        <!-- OpenAPI document (/v3/api-docs) and Swagger UI (/swagger-ui.html) for trying the API
-             locally without a frontend. -->
-        <dependency>
-            <groupId>org.springdoc</groupId>
-            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-            <version>${springdoc.version}</version>
         </dependency>
 
         <!-- Boot 4: one test starter per technology (each brings spring-boot-starter-test). -->

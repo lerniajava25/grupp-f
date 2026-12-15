@@ -140,9 +140,9 @@ Try the image analysis locally, without a frontend. You need Docker and JDK 25 (
    `docker compose --profile app up -d --build`. The startup log says which AI is active:
    `AI analysis: Gemini (model …, fallback …)` or `AI analysis: FAKE analyzer …`. Images can be
    JPEG, PNG, WebP or HEIC, see [Image formats](#image-formats).
-4. **Open Swagger UI** at <http://localhost:8080/swagger-ui.html> → **POST /api/images/analyze** →
-   **Try it out** → choose an image → **Execute**. The response shows the metadata (GPS, time) and
-   the AI `suggestion`.
+4. **Try it:** open the frontend at <http://localhost:8081> (with `--profile app`) and take or
+   choose a photo, or send an image with curl (below). The response shows the metadata (GPS, time)
+   and the AI `suggestion`. The API is documented in `docs/api-*.md` (there is no Swagger UI).
 
 **Working on the frontend?** See [docs/frontend-dev.md](docs/frontend-dev.md). With `--profile app`
 the frontend also runs in Docker, at <http://localhost:8081>.
@@ -150,7 +150,7 @@ the frontend also runs in Docker, at <http://localhost:8081>.
 Use only test images **without people, faces or licence plates** (the free Gemini tier may use what
 is sent, see [GDPR](#ai-analysis-with-gemini-gdpr)).
 
-**curl instead of Swagger:**
+**With curl:**
 
 ```bash
 curl -sS -X POST http://localhost:8080/api/images/analyze \

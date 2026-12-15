@@ -46,6 +46,7 @@ Backend services, one package each under `se.kommunfix` (organise by feature, no
 | Municipality | `se.kommunfix.municipality` | Municipality boundaries + contact details; point → municipality. |
 | Metadata | `se.kommunfix.metadata` | EXIF/GPS extraction; strip sensitive metadata. |
 | Notification | `se.kommunfix.notification` | Send approved cases by email or to a simulated recipient. |
+| Rate limit | `se.kommunfix.ratelimit` | Requests per client and minute on `POST /api/images/analyze` and `POST /api/cases`; its own servlet filter, not part of any security config. |
 
 (`cases` because `case` is a Java keyword.) `cases`, `storage`, `ai`, `metadata`, `notification` and
 `municipality` exist (`notification` with a simulated sender and an email sender to the MailDev test mailbox; `municipality` with
@@ -55,7 +56,7 @@ and `geo` do not exist yet. Create them test-first as features arrive.
 
 | Part | Where | Notes |
 |------|-------|-------|
-| Backend API | `backend/` | Spring Boot 4.2 (Spring Framework 7, Jackson 3), Java 25. The root `pom.xml` is its parent (inherits `spring-boot-starter-parent`) and enforces Java 25 and the wrapper's Maven version with `maven-enforcer-plugin` before anything compiles. Built with the root Maven wrapper. Deps today: webmvc, validation, actuator, data-jpa + Flyway + PostgreSQL driver (cases in PostGIS), springdoc-openapi (Swagger UI `/swagger-ui.html`, OpenAPI `/v3/api-docs`), AWS SDK v2 `s3` (Garage), `spring-boot-starter-mail` + `angus-mail` (email to the MailDev test mailbox; the mail sender is built in `notification`, never through `spring.mail.*`), metadata-extractor (EXIF/GPS, `se.kommunfix.metadata.MetadataService`: never throws on broken EXIF, ignores invalid and 0,0 coordinates, never logs values). |
+| Backend API | `backend/` | Spring Boot 4.2 (Spring Framework 7, Jackson 3), Java 25. The root `pom.xml` is its parent (inherits `spring-boot-starter-parent`) and enforces Java 25 and the wrapper's Maven version with `maven-enforcer-plugin` before anything compiles. Built with the root Maven wrapper. Deps today: webmvc, validation, actuator, data-jpa + Flyway + PostgreSQL driver (cases in PostGIS), AWS SDK v2 `s3` (Garage), `spring-boot-starter-mail` + `angus-mail` (email to the MailDev test mailbox; the mail sender is built in `notification`, never through `spring.mail.*`), metadata-extractor (EXIF/GPS, `se.kommunfix.metadata.MetadataService`: never throws on broken EXIF, ignores invalid and 0,0 coordinates, never logs values). |
 | Frontend | `frontend/` | React + Vite + TypeScript (chosen by the frontend owner). Tests: Vitest + Testing Library (`npm test`). Calls `/api/...` on its own origin: Vite's proxy with `npm run dev`, Nginx in Docker (`frontend/Dockerfile`, `frontend/nginx.conf`); see `docs/frontend-dev.md`. |
 | Database | `docker-compose.yml` → `db` | `postgis/postgis`. Schema only via Flyway migrations in `backend/src/main/resources/db/migration` (see §4a). |
 | Object storage | `docker-compose.yml` → `garage` | Garage S3. Setup is automatic: the one-shot `garage-init` service (`infra/garage/init.sh`, admin API) creates the layout, bucket and the backend key from `.env` (`./scripts/init-env.sh` generates it); see `infra/garage/README.md`. `docker compose --profile app` also runs the backend (`backend/Dockerfile`) and the frontend (`frontend/Dockerfile`). Backend: `se.kommunfix.storage.StorageService` (UUID keys, JPEG/PNG/WebP by file signature (HEIC rejected), max 10 MB, private objects + presigned URLs); config `S3_*` env vars. Integration tests run a real Garage container (Testcontainers). |
@@ -237,7 +238,7 @@ even when all checks are green.
 |-------------|------|
 | Backend / business logic | `se.kommunfix.user`, `.cases`, `.municipality`, `.notification`, `.health`, DB schema/migrations, municipality boundary data |
 | Frontend / GeoData | `frontend/`, `se.kommunfix.geo` |
-| AI / integration / CI/CD | `se.kommunfix.ai`, `.metadata`, `.storage`, `.github/`, build config (`pom.xml`, quality gates), `docker-compose.yml`, `infra/` |
+| AI / integration / CI/CD | `se.kommunfix.ai`, `.metadata`, `.storage`, `.ratelimit`, `.github/`, build config (`pom.xml`, quality gates), `docker-compose.yml`, `infra/` |
 
 Shared files (`README.md`, `AGENTS.md`, `CONTRIBUTING.md`) and cross-cutting changes need approval
 from every affected area's owner.
