@@ -10,6 +10,13 @@ const draft: CaseDraft = {
   latitude: 57.7066,
   longitude: 11.9668,
   imageKey: "00000000-0000-4000-8000-000000000001",
+  reporter: {
+    firstName: "Anna",
+    lastName: "Andersson",
+    email: "anna.andersson@example.se",
+    phone: "070-123 45 67",
+    address: "Storgatan 1",
+  },
 };
 const id = "870fd6b4-b2e4-4cc6-baaf-03ba1d8c290c";
 const stored = (status: string, caseId = id) => ({
@@ -27,19 +34,35 @@ const problem = (status: number, body: object) =>
 
 type Answer = () => Promise<Response>;
 let create: Answer;
+let codeMail: Answer;
 let submit: Answer;
-const fetchMock = vi.fn<typeof fetch>((url) => (url === "/api/cases" ? create() : submit()));
+const fetchMock = vi.fn<typeof fetch>((url) => {
+  if (url === "/api/cases") return create();
+  if (url === `/api/cases/${id}/verification`) return codeMail();
+  return submit(); // /api/cases/{id}/verification/confirm
+});
 const calls = (url: string) => fetchMock.mock.calls.filter(([called]) => called === url);
 
 beforeEach(() => {
   create = async () => Response.json(stored("DRAFT"), { status: 201 });
+  codeMail = async () => new Response(null, { status: 202 });
   submit = async () => Response.json(stored("SUBMITTED"));
   fetchMock.mockClear();
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const button = () => screen.getByRole("button", { name: /Skicka/ });
+const button = () => screen.getByRole("button", { name: /^Skicka(r…)?$/ });
+const confirmUrl = `/api/cases/${id}/verification/confirm`;
+const codeUrl = `/api/cases/${id}/verification`;
+
+/** Types the code from the mail and confirms it. */
+async function confirmTheCode() {
+  fireEvent.change(await screen.findByLabelText("Kod från mejlet"), {
+    target: { value: "042917" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Bekräfta och skicka" }));
+}
 
 describe("sending a case", () => {
   it("cannot be pressed before there is an image and a place", () => {
@@ -52,10 +75,12 @@ describe("sending a case", () => {
     const onSent = vi.fn();
     render(<SendCase draft={draft} onSent={onSent} />);
     fireEvent.click(button());
+    await confirmTheCode();
 
     await waitFor(() => expect(onSent).toHaveBeenCalledWith(stored("SUBMITTED")));
     expect(JSON.parse(calls("/api/cases")[0][1]?.body as string)).toEqual(draft);
-    expect(calls(`/api/cases/${id}/submit`)).toHaveLength(1);
+    expect(calls(codeUrl)).toHaveLength(1);
+    expect(calls(confirmUrl)).toHaveLength(1);
   });
 
   it("is locked while sending, so a second press sends nothing", async () => {
@@ -68,13 +93,13 @@ describe("sending a case", () => {
     expect(button()).toBeDisabled();
     expect(button()).toHaveTextContent("Skickar…");
     await act(async () => answer(Response.json(stored("DRAFT"), { status: 201 })));
-    await waitFor(() => expect(calls(`/api/cases/${id}/submit`)).toHaveLength(1));
+    await waitFor(() => expect(calls(codeUrl)).toHaveLength(1));
     expect(calls("/api/cases")).toHaveLength(1);
   });
 
   it("approves the same case again after a network error, without a second case", async () => {
     const onSent = vi.fn();
-    submit = async () => {
+    codeMail = async () => {
       throw new TypeError("Failed to fetch");
     };
     render(<SendCase draft={draft} onSent={onSent} />);
@@ -82,16 +107,17 @@ describe("sending a case", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/Ingen kontakt med servern/);
     expect(button()).toBeEnabled();
 
-    submit = async () => Response.json(stored("SUBMITTED"));
+    codeMail = async () => new Response(null, { status: 202 });
     fireEvent.click(button());
+    await confirmTheCode();
     await waitFor(() => expect(onSent).toHaveBeenCalled());
     expect(calls("/api/cases")).toHaveLength(1);
-    expect(calls(`/api/cases/${id}/submit`)).toHaveLength(2);
+    expect(calls(codeUrl)).toHaveLength(2);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("creates a new case when the fields changed after a failed approval", async () => {
-    submit = async () => {
+    codeMail = async () => {
       throw new TypeError("Failed to fetch");
     };
     const { rerender } = render(<SendCase draft={draft} onSent={vi.fn()} />);
@@ -119,7 +145,7 @@ describe("errors", () => {
     expect(items).toEqual([expect.stringMatching(/^Kategori: /), expect.stringMatching(/^Rubrik: /)]);
     expect(alert).not.toHaveTextContent(/secret|\{|fields/);
     expect(onSent).not.toHaveBeenCalled();
-    expect(calls(`/api/cases/${id}/submit`)).toHaveLength(0);
+    expect(calls(codeUrl)).toHaveLength(0);
   });
 
   it("explains a place in no municipality", async () => {

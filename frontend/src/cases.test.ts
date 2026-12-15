@@ -14,6 +14,13 @@ const draft: CaseDraft = {
   latitude: 57.7066,
   longitude: 11.9668,
   imageKey: "00000000-0000-4000-8000-000000000001",
+  reporter: {
+    firstName: "Anna",
+    lastName: "Andersson",
+    email: "anna.andersson@example.se",
+    phone: "070-123 45 67",
+    address: "Storgatan 1",
+  },
 };
 const id = "870fd6b4-b2e4-4cc6-baaf-03ba1d8c290c";
 const stored = {

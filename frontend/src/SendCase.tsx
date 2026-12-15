@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { CaseError, createCase, submitCase } from "./cases";
+import { CaseError, confirmCode, createCase, requestCode } from "./cases";
 import type { Case, CaseDraft } from "./cases";
 
 type Failure = { message: string; fields: string[] };
@@ -11,9 +11,13 @@ const failureOf = (error: unknown): Failure =>
     ? { message: error.message, fields: error.fields }
     : { message: "Något gick fel. Försök igen.", fields: [] };
 
+const SIX_DIGITS = /^\d{6}$/;
+
 /**
- * The "Skicka" button: creates the case (docs/api-cases.md) and approves it. Pressing again after
- * an error approves the same case, unless the fields changed since it was created.
+ * The "Skicka" button: creates the case (docs/api-cases.md) and mails a code to the reporter.
+ * Then the code step: the right code submits the case. Pressing again after an error uses the
+ * same case, unless the fields changed since it was created; changed fields also leave the code
+ * step, because the code belongs to the case that was created.
  */
 export default function SendCase({
   draft,
@@ -24,45 +28,130 @@ export default function SendCase({
 }) {
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
+  const [codeFor, setCodeFor] = useState<{ draft: CaseDraft; id: string } | null>(null);
+  const [code, setCode] = useState("");
+  const [newCodeSent, setNewCodeSent] = useState(false);
   const inFlight = useRef(false); // state updates too late to stop a fast second press
   const created = useRef<{ draft: CaseDraft; id: string } | null>(null);
 
-  async function send(current: CaseDraft) {
+  // The code step only while the fields are those of the case the code was sent for.
+  const awaitingCode = codeFor && draft && sameDraft(codeFor.draft, draft) ? codeFor : null;
+
+  async function run(work: () => Promise<void>) {
     if (inFlight.current) return;
     inFlight.current = true;
     setSending(true);
     setFailure(null);
     try {
-      if (!created.current || !sameDraft(created.current.draft, current)) {
-        created.current = null;
-        const stored = await createCase(current);
-        created.current = { draft: current, id: stored.id };
-      }
-      onSent(await submitCase(created.current.id));
+      await work();
     } catch (error) {
       setFailure(failureOf(error));
+      if (error instanceof CaseError && error.needsNewCode) setCode("");
     } finally {
       inFlight.current = false;
       setSending(false);
     }
   }
 
+  const send = (current: CaseDraft) =>
+    run(async () => {
+      if (!created.current || !sameDraft(created.current.draft, current)) {
+        created.current = null;
+        const stored = await createCase(current);
+        created.current = { draft: current, id: stored.id };
+      }
+      const { id } = created.current;
+      await requestCode(id);
+      setCode("");
+      setNewCodeSent(false);
+      setCodeFor({ draft: current, id });
+    });
+
+  const sendNewCode = (id: string) =>
+    run(async () => {
+      setNewCodeSent(false);
+      await requestCode(id);
+      setCode("");
+      setNewCodeSent(true);
+    });
+
+  const confirm = (id: string) =>
+    run(async () => {
+      onSent(await confirmCode(id, code));
+    });
+
+  const error = (
+    <div aria-live="polite">
+      {failure && (
+        <div className="error" role="alert">
+          <p>{failure.message}</p>
+          {failure.fields.length > 0 && (
+            <ul>
+              {failure.fields.map((field) => (
+                <li key={field}>{field}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  if (awaitingCode) {
+    const { id, draft: sentFor } = awaitingCode;
+    return (
+      <section className="card send-case" role="group" aria-labelledby="code-heading">
+        <h2 id="code-heading">Bekräfta din e-post</h2>
+        <p>
+          Vi har skickat en kod till <strong>{sentFor.reporter.email.trim()}</strong>. Skriv in
+          den här för att skicka ärendet. Koden gäller i 10 minuter.
+        </p>
+        <label htmlFor="code">Kod från mejlet</label>
+        <input
+          id="code"
+          value={code}
+          onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={6}
+          placeholder="123456"
+        />
+        {newCodeSent && !failure && <p className="hint">En ny kod är skickad.</p>}
+        {error}
+        <button
+          type="button"
+          className="button primary send"
+          disabled={sending || !SIX_DIGITS.test(code)}
+          onClick={() => void confirm(id)}
+        >
+          {sending ? "Skickar…" : "Bekräfta och skicka"}
+        </button>
+        <button
+          type="button"
+          className="button"
+          disabled={sending}
+          onClick={() => void sendNewCode(id)}
+        >
+          Skicka en ny kod
+        </button>
+        <button
+          type="button"
+          className="button"
+          disabled={sending}
+          onClick={() => {
+            setCodeFor(null);
+            setFailure(null);
+          }}
+        >
+          Ändra uppgifter
+        </button>
+      </section>
+    );
+  }
+
   return (
     <div className="send-case">
-      <div aria-live="polite">
-        {failure && (
-          <div className="error" role="alert">
-            <p>{failure.message}</p>
-            {failure.fields.length > 0 && (
-              <ul>
-                {failure.fields.map((field) => (
-                  <li key={field}>{field}</li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </div>
+      {error}
       <button
         type="button"
         className="button primary send"

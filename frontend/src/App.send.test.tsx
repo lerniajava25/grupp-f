@@ -59,6 +59,22 @@ function choose() {
   });
 }
 const send = () => screen.getByRole("button", { name: "Skicka" });
+
+function fillInTheReporter() {
+  fireEvent.change(screen.getByLabelText("Förnamn"), { target: { value: "Anna" } });
+  fireEvent.change(screen.getByLabelText("Efternamn"), { target: { value: "Andersson" } });
+  fireEvent.change(screen.getByLabelText("E-post"), {
+    target: { value: "anna.andersson@example.se" },
+  });
+}
+
+/** Types the code from the mail and confirms it. */
+async function confirmTheCode() {
+  fireEvent.change(await screen.findByLabelText("Kod från mejlet"), {
+    target: { value: "042917" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Bekräfta och skicka" }));
+}
 const recipient = () => screen.getByRole("group", { name: "Skickas till" });
 
 it("sends the fields as they are on the page and shows the receipt", async () => {
@@ -66,7 +82,9 @@ it("sends the fields as they are on the page and shows the receipt", async () =>
   choose();
   await within(recipient()).findByText("Göteborg");
   fireEvent.change(screen.getByLabelText("Rubrik"), { target: { value: "Min rubrik" } });
+  fillInTheReporter();
   fireEvent.click(send());
+  await confirmTheCode();
 
   expect(
     await screen.findByRole("heading", { name: "Tack! Din felanmälan är mottagen" }),
@@ -78,8 +96,16 @@ it("sends the fields as they are on the page and shows the receipt", async () =>
     latitude: 57.7066,
     longitude: 11.9668,
     imageKey: objectKey,
+    reporter: {
+      firstName: "Anna",
+      lastName: "Andersson",
+      email: "anna.andersson@example.se",
+      phone: null,
+      address: null,
+    },
   });
-  expect(requests(`/api/cases/${id}/submit`)).toHaveLength(1);
+  expect(requests(`/api/cases/${id}/verification`)).toHaveLength(1);
+  expect(requests(`/api/cases/${id}/verification/confirm`)).toHaveLength(1);
   expect(screen.getByText(id)).toBeInTheDocument();
   expect(screen.getByRole("status")).toHaveTextContent("Mottaget");
   expect(screen.queryByLabelText("Rubrik")).not.toBeInTheDocument();
@@ -89,7 +115,9 @@ it("starts over from the receipt", async () => {
   render(<App />);
   choose();
   await within(recipient()).findByText("Göteborg");
+  fillInTheReporter();
   fireEvent.click(send());
+  await confirmTheCode();
   await screen.findByText(id);
   fireEvent.click(screen.getByText("Skapa en ny felanmälan"));
 
