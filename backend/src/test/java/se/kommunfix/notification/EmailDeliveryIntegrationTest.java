@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,9 +34,10 @@ import se.kommunfix.storage.StoredObject;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The whole way of a case into the test mailbox: create and submit it over real HTTP (real PostGIS
- * test database, real municipality borders), deliver it with the real email sender and the real
- * SMTP client, and read the mail back from a real MailDev (the image of docker-compose.yml).
+ * The whole way of a case into the test mailbox: create it, confirm the reporter's code from the
+ * code mail in MailDev and so submit it over real HTTP (real PostGIS test database, real
+ * municipality borders), deliver it with the real email sender and the real SMTP client, and read
+ * the mail back from a real MailDev (the image of docker-compose.yml).
  *
  * <p>Storage is a mock that returns a fixed JPEG: reading from Garage is tested in
  * ImageViewIntegrationTest, building the attachment from a stored object in EmailCaseSenderTest.
@@ -87,7 +90,29 @@ class EmailDeliveryIntegrationTest {
                         Optional.of(new StoredObject(new ByteArrayInputStream(JPEG), JPEG.length)));
     }
 
+    /** The code in the newest code mail to {@code address} in MailDev. */
+    private String codeMailedTo(String address) {
+        String code = null;
+        for (JsonNode mail : MAILDEV.emails()) {
+            if (mail.get("to").get(0).get("address").asString().equals(address)) {
+                assertThat(mail.get("subject").asString()).isEqualTo("Din kod till KommunFix");
+                Matcher digits =
+                        Pattern.compile("Din kod till KommunFix är: ([0-9]{6})")
+                                .matcher(mail.get("text").asString());
+                assertThat(digits.find()).isTrue();
+                code = digits.group(1);
+            }
+        }
+        assertThat(code).as("a code mail to the reporter").isNotNull();
+        return code;
+    }
+
+    /**
+     * Creates a case by a guest reporter and submits it the way the app does: request a code, read
+     * it from the code mail in MailDev, confirm it (which submits the case).
+     */
     private UUID createAndSubmitACaseInGoteborg(String title) {
+        String reporterEmail = "anna." + UUID.randomUUID() + "@example.se";
         EntityExchangeResult<JsonNode> created =
                 http.post()
                         .uri("/api/cases")
@@ -97,20 +122,31 @@ class EmailDeliveryIntegrationTest {
                                 {"title": "%s", "category": "Gatubelysning",
                                  "description": "Lyktan utanför Storgatan 1 lyser inte.",
                                  "latitude": 57.7066, "longitude": 11.9668,
-                                 "imageKey": "%s"}
+                                 "imageKey": "%s",
+                                 "reporter": {"firstName": "Anna", "lastName": "Andersson",
+                                              "email": "%s", "phone": "070-123 45 67"}}
                                 """
-                                        .formatted(title, UUID.randomUUID()))
+                                        .formatted(title, UUID.randomUUID(), reporterEmail))
                         .exchange()
                         .returnResult(JsonNode.class);
         assertThat(created.getStatus()).isEqualTo(HttpStatus.CREATED);
         UUID id = UUID.fromString(created.getResponseBody().get("id").asString());
         assertThat(
                         http.post()
-                                .uri("/api/cases/{id}/submit", id)
+                                .uri("/api/cases/{id}/verification", id)
                                 .exchange()
                                 .returnResult(JsonNode.class)
                                 .getStatus())
-                .isEqualTo(HttpStatus.OK);
+                .isEqualTo(HttpStatus.ACCEPTED);
+        EntityExchangeResult<JsonNode> confirmed =
+                http.post()
+                        .uri("/api/cases/{id}/verification/confirm", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"code\": \"" + codeMailedTo(reporterEmail) + "\"}")
+                        .exchange()
+                        .returnResult(JsonNode.class);
+        assertThat(confirmed.getStatus()).isEqualTo(HttpStatus.OK);
+        assertThat(confirmed.getResponseBody().get("status").asString()).isEqualTo("SUBMITTED");
         return id;
     }
 
@@ -162,7 +198,9 @@ class EmailDeliveryIntegrationTest {
                 .contains("Kategori: Gatubelysning")
                 .contains("Lyktan utanför Storgatan 1 lyser inte.")
                 .contains("https://www.openstreetmap.org/?mlat=57.706600&mlon=11.966800")
-                .contains("Ärende-id: " + id);
+                .contains("Ärende-id: " + id)
+                .contains("Anmälare:\nNamn: Anna Andersson\nE-post: anna.")
+                .contains("Telefon: 070-123 45 67");
         assertThat(mail.has("html") && !mail.get("html").isNull()).isFalse();
 
         JsonNode attachments = mail.get("attachments");

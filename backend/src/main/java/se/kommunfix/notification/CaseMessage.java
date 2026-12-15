@@ -13,6 +13,7 @@ import java.util.UUID;
  * @param municipalityName the municipality's name, e.g. "Göteborg"
  * @param category Swedish category name, e.g. "Gatubelysning"
  * @param imageKey key of the case's image in private storage
+ * @param reporter who reported the case; null only for a case from before reporters (migration V7)
  */
 public record CaseMessage(
         UUID caseId,
@@ -24,7 +25,34 @@ public record CaseMessage(
         double latitude,
         double longitude,
         UUID imageKey,
-        Instant createdAt) {
+        Instant createdAt,
+        CaseReporter reporter) {
+
+    /** A message without a reporter: a case from before reporters (migration V7). */
+    public CaseMessage(
+            UUID caseId,
+            String recipient,
+            String municipalityName,
+            String title,
+            String category,
+            String description,
+            double latitude,
+            double longitude,
+            UUID imageKey,
+            Instant createdAt) {
+        this(
+                caseId,
+                recipient,
+                municipalityName,
+                title,
+                category,
+                description,
+                latitude,
+                longitude,
+                imageKey,
+                createdAt,
+                null);
+    }
 
     @Override
     public String toString() {

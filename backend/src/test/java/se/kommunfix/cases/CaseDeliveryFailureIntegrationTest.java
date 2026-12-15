@@ -13,6 +13,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import tools.jackson.databind.JsonNode;
@@ -37,6 +38,17 @@ class CaseDeliveryFailureIntegrationTest {
 
     @Autowired private RestTestClient http;
     @Autowired private CaseDeliveryService delivery;
+    @Autowired private JdbcTemplate jdbc;
+
+    /**
+     * The reporter's address counts as verified, as for a logged-in user. The code flow itself is
+     * tested in CaseVerificationIntegrationTest; this class tests delivery failures.
+     */
+    private void reporterVerified(String id) {
+        jdbc.update(
+                "update cases set reporter_verified_at = now() where id = ?",
+                java.util.UUID.fromString(id));
+    }
 
     private EntityExchangeResult<JsonNode> post(String path) {
         return http.post().uri(path).exchange().returnResult(JsonNode.class);
@@ -52,12 +64,16 @@ class CaseDeliveryFailureIntegrationTest {
                                 {"title": "Klotter", "category": "Klotter och skadegörelse",
                                  "description": "Klotter på muren.", "latitude": 59.3293,
                                  "longitude": 18.0686,
-                                 "imageKey": "00000000-0000-4000-8000-000000000002"}
+                                 "imageKey": "00000000-0000-4000-8000-000000000002",
+                                 "reporter": {"firstName": "Anna", "lastName": "Andersson",
+                                              "email": "anna.andersson@example.se"}}
                                 """)
                         .exchange()
                         .returnResult(JsonNode.class);
         assertThat(created.getStatus()).isEqualTo(HttpStatus.CREATED);
-        return "/api/cases/" + created.getResponseBody().get("id").asString();
+        String id = created.getResponseBody().get("id").asString();
+        reporterVerified(id);
+        return "/api/cases/" + id;
     }
 
     private String submit() {

@@ -47,7 +47,8 @@ class CaseServiceTest {
                 "Lyktan vid gångvägen lyser inte.",
                 57.7066,
                 11.9668,
-                IMAGE_KEY);
+                IMAGE_KEY,
+                new ReporterRequest("Anna", "Andersson", "anna.andersson@example.se", null, null));
     }
 
     @Test

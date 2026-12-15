@@ -33,7 +33,10 @@ class CaseSubmissionServiceTest {
                         Category.STREET_LIGHTING,
                         57.7066,
                         11.9668,
-                        UUID.fromString("00000000-0000-4000-8000-000000000001"));
+                        UUID.fromString("00000000-0000-4000-8000-000000000001"),
+                        null,
+                        new Reporter("Anna", "Andersson", "anna.andersson@example.se", null, null));
+        stored.markReporterVerified();
         when(repository.findLockedById(id)).thenReturn(Optional.of(stored));
     }
 

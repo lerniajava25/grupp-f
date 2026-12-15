@@ -2,6 +2,7 @@ package se.kommunfix.cases;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -77,6 +78,15 @@ public class Case {
     @JoinColumn(name = "municipality_code")
     private Municipality municipality;
 
+    /**
+     * Who reported the case (migration V7). Every case created through the API has one; only a case
+     * from before V7 has none (all its columns null, so Hibernate reads it as null).
+     */
+    @Embedded private Reporter reporter;
+
+    /** When the reporter's email address was verified; null until then (migration V7). */
+    private Instant reporterVerifiedAt;
+
     /** The history, oldest first. Saved together with the case (cascade). */
     @OneToMany(mappedBy = "reportedCase", cascade = CascadeType.ALL)
     @OrderBy("occurredAt ASC, id ASC")
@@ -96,7 +106,7 @@ public class Case {
         this(title, description, category, latitude, longitude, imageKey, null);
     }
 
-    /** A new draft case in a municipality, created now. */
+    /** A new draft case in a municipality, created now, without a reporter. */
     public Case(
             String title,
             String description,
@@ -105,7 +115,21 @@ public class Case {
             double longitude,
             UUID imageKey,
             Municipality municipality) {
+        this(title, description, category, latitude, longitude, imageKey, municipality, null);
+    }
+
+    /** A new draft case in a municipality by a reporter (not yet verified), created now. */
+    public Case(
+            String title,
+            String description,
+            Category category,
+            double latitude,
+            double longitude,
+            UUID imageKey,
+            Municipality municipality,
+            Reporter reporter) {
         this.municipality = municipality;
+        this.reporter = reporter;
         this.title = title;
         this.description = description;
         this.category = category;
@@ -115,6 +139,33 @@ public class Case {
         this.status = CaseStatus.DRAFT;
         this.createdAt = now();
         this.events.add(new CaseEvent(this, CaseStatus.DRAFT, createdAt));
+    }
+
+    /** Null only for a case from before migration V7. */
+    public Reporter getReporter() {
+        return reporter;
+    }
+
+    public Instant getReporterVerifiedAt() {
+        return reporterVerifiedAt;
+    }
+
+    /** Whether the reporter's email address is verified (required to submit). */
+    public boolean isReporterVerified() {
+        return reporter != null && reporterVerifiedAt != null;
+    }
+
+    /**
+     * Records that the reporter's email address is verified, now: by a confirmed code, or (later)
+     * because the reporter is logged in with a verified address.
+     *
+     * @throws MissingReporterException if the case has no reporter
+     */
+    public void markReporterVerified() {
+        if (reporter == null) {
+            throw new MissingReporterException();
+        }
+        reporterVerifiedAt = now();
     }
 
     public UUID getId() {

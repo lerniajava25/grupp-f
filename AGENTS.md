@@ -7,6 +7,12 @@
 - **`main` is frozen.** It gets no new PRs until after the presentation.
 - **Stop and tell the human** if you find yourself on a branch made from `main`, or working on a PR
   that targets `main`. Do not go on until they answer.
+- **Migrations are allowed on `demo`.** `V7__reporter_and_email_verification.sql` is taken; the next
+  free number is **`V8`**. To run `main` again locally, reset the database volume
+  ([docs/demo.md](docs/demo.md)).
+- **Login must reuse `se.kommunfix.verification` for email codes** (`VerificationService.sendCode`
+  and `confirm`) instead of building its own, and mark a logged-in user's verified address on the
+  case with `Case.markReporterVerified()`.
 
 This file is the single source of truth for how AI agents (Claude, Copilot, Codex, Cursor, …) work in
 this repo. `CLAUDE.md` only points here. Read it fully before making changes.

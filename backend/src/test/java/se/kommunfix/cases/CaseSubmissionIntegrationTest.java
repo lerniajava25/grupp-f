@@ -11,6 +11,7 @@ import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTe
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import tools.jackson.databind.JsonNode;
@@ -26,6 +27,16 @@ class CaseSubmissionIntegrationTest {
 
     @Autowired private RestTestClient http;
     @Autowired private CaseDeliveryService delivery;
+    @Autowired private JdbcTemplate jdbc;
+
+    /**
+     * The reporter's address counts as verified, as for a logged-in user. The code flow itself is
+     * tested in CaseVerificationIntegrationTest; this class tests submit and delivery.
+     */
+    private void reporterVerified(String id) {
+        jdbc.update(
+                "update cases set reporter_verified_at = now() where id = ?", UUID.fromString(id));
+    }
 
     /** Runs the delivery until nothing is due (the shared test database may hold other cases). */
     private void deliverEverythingDue() {
@@ -63,10 +74,14 @@ class CaseSubmissionIntegrationTest {
                         {"title": "Trasig gatlykta", "category": "Gatubelysning",
                          "description": "Lyktan lyser inte.", "latitude": 57.7066,
                          "longitude": 11.9668,
-                         "imageKey": "00000000-0000-4000-8000-000000000001"}
+                         "imageKey": "00000000-0000-4000-8000-000000000001",
+                         "reporter": {"firstName": "Anna", "lastName": "Andersson",
+                                      "email": "anna.andersson@example.se"}}
                         """);
         assertThat(created.getStatus()).isEqualTo(HttpStatus.CREATED);
-        return "/api/cases/" + created.getResponseBody().get("id").asString();
+        String id = created.getResponseBody().get("id").asString();
+        reporterVerified(id);
+        return "/api/cases/" + id;
     }
 
     private List<String> historyOf(String caseUrl) {

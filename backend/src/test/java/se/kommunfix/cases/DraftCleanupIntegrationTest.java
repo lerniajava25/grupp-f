@@ -31,16 +31,19 @@ class DraftCleanupIntegrationTest {
     @MockitoBean private StorageService storage;
 
     private UUID draft() {
-        return repository
-                .save(
-                        new Case(
-                                "Trasig gatlykta",
-                                "Lyktan lyser inte.",
-                                Category.STREET_LIGHTING,
-                                57.7066,
-                                11.9668,
-                                UUID.randomUUID()))
-                .getId();
+        Case draft =
+                new Case(
+                        "Trasig gatlykta",
+                        "Lyktan lyser inte.",
+                        Category.STREET_LIGHTING,
+                        57.7066,
+                        11.9668,
+                        UUID.randomUUID(),
+                        null,
+                        new Reporter("Anna", "Andersson", "anna.andersson@example.se", null, null));
+        // Verified, so the test can submit it (a case is submitted only with a verified address).
+        draft.markReporterVerified();
+        return repository.save(draft).getId();
     }
 
     private void createdHoursAgo(UUID id, long hours) {
