@@ -84,18 +84,19 @@ class CaseSubmissionConcurrencyTest {
     @Autowired private MunicipalityService municipalities;
 
     private UUID submittedCase() {
-        UUID id =
-                repository
-                        .save(
-                                new Case(
-                                        "Trasig gatlykta",
-                                        "Lyktan lyser inte.",
-                                        Category.STREET_LIGHTING,
-                                        57.7066,
-                                        11.9668,
-                                        UUID.randomUUID(),
-                                        municipalities.findAt(57.7066, 11.9668).orElseThrow()))
-                        .getId();
+        Case draft =
+                new Case(
+                        "Trasig gatlykta",
+                        "Lyktan lyser inte.",
+                        Category.STREET_LIGHTING,
+                        57.7066,
+                        11.9668,
+                        UUID.randomUUID(),
+                        municipalities.findAt(57.7066, 11.9668).orElseThrow(),
+                        new Reporter("Anna", "Andersson", "anna.andersson@example.se", null, null));
+        // A case is submitted only by a reporter with a verified address.
+        draft.markReporterVerified();
+        UUID id = repository.save(draft).getId();
         submission.submit(id);
         return id;
     }

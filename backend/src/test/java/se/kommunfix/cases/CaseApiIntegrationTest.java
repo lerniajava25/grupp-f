@@ -53,7 +53,9 @@ class CaseApiIntegrationTest {
                          "description": "Lyktan vid gångvägen lyser inte.",
                          "latitude": 57.7066,
                          "longitude": 11.9668,
-                         "imageKey": "%s"}
+                         "imageKey": "%s",
+                         "reporter": {"firstName": "Anna", "lastName": "Andersson",
+                                      "email": "anna.andersson@example.se"}}
                         """
                                 .formatted(IMAGE_KEY));
 
@@ -87,7 +89,9 @@ class CaseApiIntegrationTest {
                         {"id": "%s", "status": "SENT", "createdAt": "2000-01-01T00:00:00Z",
                          "title": "Klotter", "category": "Klotter och skadegörelse",
                          "description": "Klotter på muren.", "latitude": 59.3293,
-                         "longitude": 18.0686, "imageKey": "%s"}
+                         "longitude": 18.0686, "imageKey": "%s",
+                         "reporter": {"firstName": "Anna", "lastName": "Andersson",
+                                      "email": "anna.andersson@example.se"}}
                         """
                                 .formatted(chosenId, IMAGE_KEY));
 
@@ -116,7 +120,9 @@ class CaseApiIntegrationTest {
                         """
                         {"title": "Trasig gatlykta", "category": "Gatubelysning",
                          "description": "Lyktan lyser inte.", "latitude": 91,
-                         "imageKey": "%s"}
+                         "imageKey": "%s",
+                         "reporter": {"firstName": "Anna", "lastName": "Andersson",
+                                      "email": "anna.andersson@example.se"}}
                         """
                                 .formatted(IMAGE_KEY));
 

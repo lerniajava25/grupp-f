@@ -47,8 +47,23 @@ public class CaseService {
                         request.latitude(),
                         request.longitude(),
                         UUID.fromString(request.imageKey()),
-                        municipality);
+                        municipality,
+                        reporter(request.reporter()));
         return CaseResponse.from(repository.save(newCase));
+    }
+
+    /** The reporter as stored: trimmed, and a blank phone or address is missing. */
+    private static Reporter reporter(ReporterRequest request) {
+        return new Reporter(
+                request.firstName().strip(),
+                request.lastName().strip(),
+                request.email().strip(),
+                optional(request.phone()),
+                optional(request.address()));
+    }
+
+    private static String optional(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
     }
 
     /**
