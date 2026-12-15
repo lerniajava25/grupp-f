@@ -3,6 +3,13 @@
 Read [AGENTS.md](AGENTS.md) first. It describes the architecture, TDD workflow, the test rule and
 security/GDPR requirements that apply to everyone (humans and AI agents).
 
+## Until the presentation (2026-12-18)
+
+**All work goes to `demo`**, frontend and backend: branch from an up-to-date `demo` and open the pull
+request against `demo`. `main` is frozen, and `main` and `demo` are never merged into each other. The
+rest of this file describes how we work with `main` after the presentation. See the top of
+[AGENTS.md](AGENTS.md) and [docs/demo.md](docs/demo.md).
+
 ## Branches
 
 Never commit or push directly to `main`. Create a short-lived branch from an up-to-date `main`:
