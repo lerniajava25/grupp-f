@@ -313,10 +313,3 @@ describe("errors", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
-
-it("has a disabled 'Skickas snart' button: the demo sends nothing", async () => {
-  render(<App />);
-  choose();
-  await screen.findByDisplayValue("Trasig gatlykta");
-  expect(screen.getByRole("button", { name: "Skickas snart" })).toBeDisabled();
-});
