@@ -39,12 +39,14 @@ Paths are relative to `backend/src/main/java/se/kommunfix/` unless they start wi
 | **No Swagger UI and no OpenAPI document.** springdoc is removed, so `/swagger-ui.html` and `/v3/api-docs` answer `404` and do not list the endpoints to anyone on the internet. The API is documented in `docs/api-*.md`. | BUILT | `backend/pom.xml`; proven by `SwaggerRemovedTest` (also checks that no class of ours uses the swagger annotations) |
 | **Rate limit per client.** `POST /api/images/analyze`: 20 a minute. `POST /api/cases`: 10 a minute (settings `kommunfix.rate-limit.*`). Over the limit: `429` problem detail "För många försök, vänta en stund" with `Retry-After`, and the request never reaches the controller. The client is `CF-Connecting-IP` (set by Cloudflare) when present, otherwise the remote address. Addresses are kept in memory for one minute only and are never logged. A sliding window; a refused request does not prolong the wait. | BUILT | `ratelimit/RateLimitFilter.java`, `ratelimit/SlidingWindowRateLimiter.java`, `ratelimit/RateLimitConfiguration.java`; proven by `RateLimitFilterTest`, `SlidingWindowRateLimiterTest`, `RateLimitIntegrationTest` |
 | Images sent to the AI have their metadata (GPS, camera) removed first. Licence plates are removed from AI text. | BUILT | `ai/MetadataStripper.java`, `ai/LicensePlateRedactor.java` |
+| **The reporter's details stay with the case.** Name, email, phone and address are validated (no line breaks or control characters, one plain email address), stored on the case, and sent only to the municipality in its email. They are never in an API response, a problem, the history, a log line or anything sent to the AI (the AI only gets the image). Every class that holds them prints nothing about them (`toString`). | BUILT | `cases/ReporterRequest.java`, `cases/Reporter.java`, `cases/CaseProblemHandler.java`, `notification/CaseReporter.java`, `notification/CaseEmail.java`; proven by `CaseControllerTest`, `CaseVerificationIntegrationTest` (`theReporterIsNeverInTheApiNorInTheLog`), `CaseReporterTest`, `CaseEmailReporterTest` |
+| **A guest's case is submitted only after the reporter's email address is confirmed** with a six-digit code ([Email verification](#email-verification)). Submit without it is `403`. | BUILT | `cases/CaseSubmissionService.java`, `cases/CaseVerificationService.java`, `verification/VerificationService.java`; proven by `CaseSubmissionVerificationTest`, `CaseVerificationIntegrationTest`, `VerificationServiceTest` |
 
 ## 3. Not protected yet
 
 | Gap | Why it matters | Fix | Status | Planned in |
 |-----|----------------|-----|--------|------------|
-| **No login and no owner.** Anyone who knows a case id can read it, submit it and read its history. | The id is a random UUID (122 random bits), so it cannot be guessed. It works as a *capability*: knowing it is the permission. But it appears in URLs, so it can leak through browser history, logs, screenshots or a shared link. | Case key (section 4). | PLANNED | Block E (case key and accounts) |
+| **No login and no owner.** Anyone who knows a case id can read it and its history, and ask for a code to its reporter (at most 3 mails in 10 minutes per address). Only someone who gets the code can submit it. | The id is a random UUID (122 random bits), so it cannot be guessed. It works as a *capability*: knowing it is the permission. But it appears in URLs, so it can leak through browser history, logs, screenshots or a shared link. | Case key (section 4). | PLANNED | Block E (case key and accounts) |
 | **The rate limit trusts `CF-Connecting-IP` and is counted per instance.** | Anyone who reaches the backend without Cloudflare can send a new address with every request. Two backend instances would each allow the full limit. | Safe while the backend can only be reached through `localhost` and the tunnel (as for `X-Forwarded-*`). With several instances: a shared counter, or the limit at Cloudflare. | PLANNED | Deployment |
 | **`POST /api/municipalities/lookup` has no rate limit.** | It only reads, and stores nothing, but it can still be called often. | Add it to the rate limit if it is misused. | PLANNED | Deployment |
 | **`GET /api/images/{objectKey}` serves any stored image to anyone who knows its key.** Garage itself stays internal: the backend streams the JPEG, only for UUID-format keys, with `Cache-Control: private`. | The key is a random UUID, but like a case id it can leak (URLs, logs, shared links), and the image can show a place or a person. | When login arrives this endpoint **must be protected**: serve an image only to the reporter of the case it belongs to (or staff). | PLANNED | Block E (case key and accounts) |
@@ -98,3 +100,41 @@ Said plainly, even after section 4 is built:
 - **A shared device is shared access.** Anyone using the same browser profile has the same cookie.
 - **Images are only as safe as the storage server.** Private bucket and signed URLs protect against outsiders, not against someone with the storage keys.
 - **The recipient sees everything.** A municipality that receives a case gets its full content; that is the purpose of sending it.
+
+## Email verification
+
+`se.kommunfix.verification` sends and checks email codes. Cases use it before a guest's case is
+submitted; **login is to use the same package for its email codes** instead of building its own.
+
+| Rule | Status | Where |
+|------|--------|-------|
+| The code is six digits from `SecureRandom` (a million possible codes). | BUILT | `verification/VerificationService.java` |
+| The code is **stored only as a hash**: HMAC-SHA-256 of the address and the code, under a random 256-bit key that exists only in the backend's memory. A copy of the database alone cannot reveal a code (a plain hash of six digits would be found in a moment). Codes are compared in constant time. The price: a restart, or another backend instance, makes the codes already sent useless (they are valid for 10 minutes anyway). | BUILT | `verification/CodeHasher.java`; proven by `VerificationServiceTest` (`theCodeIsStoredOnlyAsAHash`) |
+| Valid for **10 minutes**, works **once**, and only the newest code of an address works. | BUILT | `verification/VerificationService.java` |
+| **5 attempts** per code. The fifth wrong attempt ends the code, even for the right one. Parallel guesses are counted one at a time (the code's row is locked). | BUILT | `verification/VerificationService.java`, `verification/EmailVerificationRepository.java`; proven by `VerificationServiceTest` (`parallelGuessesNeverGetMoreThanFiveAttempts`) |
+| At most **3 code mails per address in 10 minutes**, whichever case asks; the fourth is `429` with `Retry-After`. Parallel requests cannot pass the limit together (a database lock per address). So at most 15 guesses in 10 minutes for one address. | BUILT | `verification/VerificationService.java` |
+| Code mails go through the configured SMTP server (`kommunfix.verification.mail.*`, the same as the case sender): MailDev locally, which keeps every mail and relays none. Unlike case deliveries they go to the reporter's own address, so `RecipientGuard` does not apply to them; it still guards every delivery to a municipality. The SMTP client waits at most 5 s per step and never logs the protocol. | BUILT | `verification/SmtpCodeMailer.java`, `verification/VerificationMailConfiguration.java`, `backend/src/main/resources/application.properties` |
+| Neither the address nor the code is ever logged; errors never quote them. | BUILT | `verification/*`; proven by `VerificationServiceTest` (`neitherTheAddressNorTheCodeIsLogged`), `SmtpCodeMailerTest` |
+| Code rows are deleted a day after they were sent. | BUILT | `verification/VerificationJobs.java` (hourly, only with `kommunfix.jobs.enabled`) |
+| A real mail server that relays to the internet. Before that: SPF/DKIM for the sender domain, and a check that the address belongs to the person (the code does that) but is not used to send mail to strangers (the per-address limit, plus the case rate limit per client). | PLANNED | Deployment |
+
+## Personal data (GDPR)
+
+What KommunFix stores about a person, where it goes, and for how long. Nothing here is sent to the
+AI except the image (with its metadata removed first).
+
+| Data | Why | Stored where | Goes to | Kept for |
+|------|-----|--------------|---------|----------|
+| First and last name of the reporter | The municipality needs to know who reported, and may contact them. | `cases.reporter_first_name`, `reporter_last_name` | The municipality, in the case email ("Anmälare"). | A draft: until it is submitted, at most 24 hours (then deleted with the case). A submitted case: as long as the case (no deletion yet, see below). |
+| Email address | To confirm that the reporter can be reached (the code), and for the municipality to answer. | `cases.reporter_email`; trimmed and in lower case in `email_verification.email` | The reporter (the code mail), the municipality (the case email). | As the name. The `email_verification` row: one day. |
+| Phone (optional) | So the municipality can call. | `cases.reporter_phone` | The municipality. | As the name. |
+| Address (optional) | So the municipality can answer by post or find the reporter. | `cases.reporter_address` | The municipality. | As the name. |
+| When the address was confirmed | Proof that a code was confirmed before the case was sent. | `cases.reporter_verified_at` | Nowhere. | As the case. |
+| The code | To confirm the address. | Only its hash, in `email_verification.code_hash`. | The reporter (the code mail). | One day (the row). |
+| Photo, description, position | The case itself (they can identify a person). | `cases`, the image in Garage | The municipality; the image (without metadata) to the AI. | As the case; a draft's image is deleted with the draft. |
+
+- **Never logged, never in an API response.** Log lines hold case ids and error types only.
+- **The legal basis** is for the municipalities and the project owners to decide before real use;
+  the demo only uses MailDev, so nothing leaves the computer.
+- **Not built yet:** deleting or exporting a person's data on request, and deleting submitted
+  cases after a set time. Both come after the presentation (owner: cases).

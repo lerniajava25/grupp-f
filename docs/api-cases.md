@@ -1,8 +1,9 @@
 # Case API
 
 A case is one reported problem: title, description, category, position and the stored image. In
-this version a case can be **created**, **read by id** and **approved** (submit), and its
-**history** can be read. After submit the backend **delivers it in the background** and retries by
+this version a case can be **created** (with its **reporter**), **read by id** and **approved**
+(submit, once the reporter's **email address is confirmed with a code**), and its **history** can
+be read. After submit the backend **delivers it in the background** and retries by
 itself; the user never has to act. There is no list, editing of drafts or delete endpoint yet, and
 no owner (that comes with login). A draft that is not submitted within 24 hours is deleted
 together with its image ([case-lifecycle.md](case-lifecycle.md)).
@@ -10,7 +11,8 @@ together with its image ([case-lifecycle.md](case-lifecycle.md)).
 Implementation: `se.kommunfix.cases` (`CaseController` → `CaseService`, `CaseSubmissionController`
 → `CaseSubmissionService` → `CaseRepository`; the background job `CaseJobs` → `CaseDeliveryService`
 and `DraftCleanupService`), stored in the PostgreSQL tables `cases` (Flyway migrations
-`V1__create_cases.sql`, `V4__background_delivery.sql`, `V6__case_municipality.sql`) and
+`V1__create_cases.sql`, `V4__background_delivery.sql`, `V6__case_municipality.sql`,
+`V7__reporter_and_email_verification.sql`) and
 `case_events` (`V2__create_case_events.sql`). Every new case belongs to the **municipality at its
 position**, found in the municipality registry (`se.kommunfix.municipality`,
 [api-municipalities.md](api-municipalities.md)), and is sent to that municipality's contact
@@ -18,6 +20,16 @@ address. Sending goes through the `CaseSender` interface in `se.kommunfix.notifi
 only implementation is a [simulated recipient](#the-simulated-recipient).
 
 ## Status flow
+
+```
+create (with reporter) ──▶ DRAFT ──code to the reporter's email──▶ code confirmed ──▶ SUBMITTED
+```
+
+A guest confirms the reporter's email address before the case is submitted:
+`POST /api/cases/{id}/verification` mails a six-digit code, and
+`POST /api/cases/{id}/verification/confirm` with the right code submits the case. Login will later
+mark a logged-in user's verified address as confirmed when the case is created, so their case can
+use `POST /api/cases/{id}/submit` directly. After submit:
 
 ```
 DRAFT ──submit──▶ SUBMITTED ──delivered──▶ SENT
@@ -65,7 +77,14 @@ Creates a new case. A new case always has status `DRAFT`.
   "description": "Lyktan vid gångvägen lyser inte.",
   "latitude": 57.7066,
   "longitude": 11.9668,
-  "imageKey": "00000000-0000-4000-8000-000000000001"
+  "imageKey": "00000000-0000-4000-8000-000000000001",
+  "reporter": {
+    "firstName": "Anna",
+    "lastName": "Andersson",
+    "email": "anna.andersson@example.se",
+    "phone": "070-123 45 67",
+    "address": "Storgatan 1, 411 01 Göteborg"
+  }
 }
 ```
 
@@ -77,8 +96,18 @@ Creates a new case. A new case always has status `DRAFT`.
 | `latitude` | number | Required, WGS84 decimal degrees, -90 to 90 (south negative). A missing or `null` value is an error, never 0. The position must be in a Swedish municipality (see below). |
 | `longitude` | number | Required, WGS84 decimal degrees, -180 to 180 (west negative). A missing or `null` value is an error, never 0. |
 | `imageKey` | string | Required, a UUID (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`): the `objectKey` from `POST /api/images/analyze`. Only the format is checked; whether the image exists is not checked yet. |
+| `reporter` | object | Required: who reports the case. Personal data: it goes to the municipality with the case and nowhere else ([security.md](security.md#personal-data-gdpr)). |
+| `reporter.firstName` | string | Required, not blank, at most 100 characters, no line breaks or other control characters. |
+| `reporter.lastName` | string | Required, the same rules as `firstName`. |
+| `reporter.email` | string | Required, one plain address `name@domain.tld`, at most 254 characters: no spaces, quotes, brackets, commas or semicolons. The code is sent here. |
+| `reporter.phone` | string | Optional (missing, `null` or blank). Digits, spaces, `+`, `-`, `(` and `)`, 5 to 30 characters. |
+| `reporter.address` | string | Optional (missing, `null` or blank). At most 200 characters, no line breaks or other control characters. |
 
-`id`, `status`, `createdAt` and `municipality` are set by the backend. If the client sends them,
+Leading and trailing spaces in the reporter's fields are removed. The reporter is **never in a
+response**: not in the case object, not in a problem, not in the history.
+
+`id`, `status`, `createdAt` and `municipality` are set by the backend; so is whether the reporter's
+address is confirmed (a client cannot claim it). If the client sends them,
 they are ignored.
 
 **The municipality** is the one whose border covers the position, as in
@@ -95,14 +124,59 @@ municipality (abroad, or the open sea outside the territorial sea) is refused wi
 
 Returns one case. `200 OK` with [the case object](#the-case-object).
 
+## `POST /api/cases/{id}/verification`
+
+Mails a six-digit code to the reporter's email address. No request body. `202 Accepted` with no
+body once the mail server took the mail.
+
+The code is valid for **10 minutes** and works once. Only the newest code of an address works: a new
+code replaces the one before. At most **3 code mails per address in 10 minutes** (counted per
+address, whatever the case); the fourth is `429` with `Retry-After`. Implementation:
+`se.kommunfix.verification` ([security.md](security.md#email-verification)).
+
+| Status | `title` | `reason` | When |
+|--------|---------|----------|------|
+| 202 | | | The code is on its way. |
+| 404 | `Ärendet finns inte` | | Unknown id. |
+| 409 | `Otillåten statusändring` | | The case is not a `DRAFT` any more (`currentStatus`). |
+| 409 | `Ärendet saknar anmälare` | `MISSING_REPORTER` | A case from before reporters (migration V7). |
+| 429 | `För många kodmejl, vänta en stund` | `TOO_MANY_CODE_MAILS` | 3 code mails to the address in the last 10 minutes. `Retry-After` gives the seconds until the next is possible. |
+| 503 | `Koden kunde inte skickas` | `CODE_MAIL_FAILED` | The mail server did not take the mail. Try again; it counts towards the limit. |
+
+## `POST /api/cases/{id}/verification/confirm`
+
+```json
+{ "code": "042917" }
+```
+
+`code` is exactly six digits (a string: a leading zero counts). If it is the newest code of the
+reporter's address and still valid, the address is **confirmed** and the case is **submitted** in
+the same step: `200 OK` with [the case object](#the-case-object), `status` `SUBMITTED`, exactly as
+[submit](#post-apicasesidsubmit).
+
+| Status | `title` | `reason` | When | Suggested text |
+|--------|---------|----------|------|----------------|
+| 200 | | | Confirmed and submitted. | |
+| 400 | `Ogiltigt ärende` | | `code` missing or not six digits (`"fields": ["code"]`). Does not count as an attempt. | Skriv in de sex siffrorna från mejlet. |
+| 400 | `Fel kod` | `WRONG_CODE` | Not the code. Counts as an attempt. | Fel kod. Kontrollera koden i mejlet och försök igen. |
+| 400 | `Koden har gått ut` | `CODE_EXPIRED` | Older than 10 minutes, already used, or no code sent. | Koden har gått ut. Skicka en ny kod. |
+| 429 | `För många felaktiga försök` | `TOO_MANY_ATTEMPTS` | The fifth wrong attempt, and every attempt after it: the code no longer works, not even the right one. No `Retry-After`: a new code is needed. | För många felaktiga försök. Skicka en ny kod. |
+| 404, 409 | | | As for sending a code. The code is not checked for a case that is not a `DRAFT`. | |
+
+Each code gets **5 attempts**. A new code gets 5 new ones, but there are at most 3 codes in 10
+minutes, so at most 15 guesses in 10 minutes for one address.
+
 ## `POST /api/cases/{id}/submit`
 
-The user approves a `DRAFT` case. No request body. Nothing is sent in the request: the case becomes
-`SUBMITTED` and is delivered in the background (see [status flow](#status-flow)).
+The user approves a `DRAFT` case whose reporter's address is already confirmed (a logged-in user,
+when login comes). No request body. Nothing is sent in the request: the case becomes `SUBMITTED`
+and is delivered in the background (see [status flow](#status-flow)). A guest submits through
+[confirm](#post-apicasesidverificationconfirm) instead.
 
-`200 OK` with [the case object](#the-case-object), whose `status` is `SUBMITTED`. `409 Otillåten
-statusändring` if the case is not a `DRAFT` (already submitted, sent, …; `currentStatus` says what
-it is), `404` for an unknown id.
+`200 OK` with [the case object](#the-case-object), whose `status` is `SUBMITTED`. `403
+E-postadressen är inte bekräftad` (`"reason": "EMAIL_NOT_VERIFIED"`) if the reporter's address is
+not confirmed: request and confirm a code. `409 Otillåten statusändring` if the case is not a
+`DRAFT` (already submitted, sent, …; `currentStatus` says what it is), `404` for an unknown id.
 
 **Pressing submit again is always safe.** The answer is `200` the first time and `409` after that,
 never a second case or a second delivery (two submits at the same moment are handled one after the
@@ -161,7 +235,10 @@ for an id that is not a UUID.
 Errors are [RFC 7807](https://www.rfc-editor.org/rfc/rfc7807) problem details with
 `Content-Type: application/problem+json`. `title` is Swedish (can be shown to users), `detail` is
 English (for developers). Responses never echo what the client sent, and the backend never logs
-field values: descriptions and positions can be personal data.
+field values: descriptions and positions can be personal data, and the reporter always is.
+Problems of the email verification also have `reason`, a fixed English word a client can show
+its own text by (`WRONG_CODE`, `CODE_EXPIRED`, `TOO_MANY_ATTEMPTS`, `TOO_MANY_CODE_MAILS`,
+`CODE_MAIL_FAILED`, `EMAIL_NOT_VERIFIED`, `MISSING_REPORTER`).
 
 | Status | `title` | When |
 |--------|---------|------|
@@ -169,7 +246,12 @@ field values: descriptions and positions can be personal data.
 | 400 | `Ogiltig begäran` | The body is missing, is not JSON, or a value has the wrong JSON type (e.g. `"latitude": "abc"`). |
 | 400 | `Ogiltigt id` | Any `/api/cases/{id}...` path with an id that is not a UUID. |
 | 404 | `Ärendet finns inte` | Any `/api/cases/{id}...` path with an unknown id. |
-| 409 | `Otillåten statusändring` | Submit of a case that is not `DRAFT`. `currentStatus` says what it is. |
+| 400 | `Fel kod`, `Koden har gått ut` | [Confirm](#post-apicasesidverificationconfirm) with a wrong or expired code. |
+| 403 | `E-postadressen är inte bekräftad` | Submit before the reporter's address is confirmed. |
+| 409 | `Otillåten statusändring` | Submit, a code or confirm for a case that is not `DRAFT`. `currentStatus` says what it is. |
+| 409 | `Ärendet saknar anmälare` | A code for a case from before reporters. |
+| 429 | `För många kodmejl, vänta en stund`, `För många felaktiga försök` | See [sending a code](#post-apicasesidverification) and [confirm](#post-apicasesidverificationconfirm). |
+| 503 | `Koden kunde inte skickas` | The code mail could not be sent. |
 | 429 | `För många försök, vänta en stund` | More than 10 `POST /api/cases` a minute from one client. `Retry-After` gives the seconds to wait. Nothing is stored. ([security.md](security.md)) |
 
 ### Invalid fields
@@ -186,7 +268,9 @@ field values: descriptions and positions can be personal data.
 
 `fields` lists each invalid field once, by its JSON name, sorted alphabetically. It has no
 messages: the frontend maps each field to its own text, using the rules in the request table.
-The possible names are `title`, `category`, `description`, `latitude`, `longitude` and `imageKey`.
+The possible names are `title`, `category`, `description`, `latitude`, `longitude`, `imageKey`,
+`reporter` (missing altogether), `reporter.firstName`, `reporter.lastName`, `reporter.email`,
+`reporter.phone` and `reporter.address`, and `code` for confirm.
 
 An **unknown category** gives the same problem with `"fields": ["category"]`, but only once every
 other field is valid (the category name is checked after the field rules). A missing or blank
@@ -268,13 +352,22 @@ curl -sS -i -X POST http://localhost:8080/api/cases \
   -d '{"title":"Trasig gatlykta","category":"Gatubelysning",
        "description":"Lyktan vid gångvägen lyser inte.",
        "latitude":57.7066,"longitude":11.9668,
-       "imageKey":"00000000-0000-4000-8000-000000000001"}'
+       "imageKey":"00000000-0000-4000-8000-000000000001",
+       "reporter":{"firstName":"Anna","lastName":"Andersson",
+                   "email":"anna.andersson@example.se"}}'
 
 # Read it back (use the id from the Location header)
 curl -sS http://localhost:8080/api/cases/<id>
 
-# Approve it (200, "status": "SUBMITTED"); within 30 seconds the background job sends it
+# Submit without a confirmed address: 403 "E-postadressen är inte bekräftad"
 curl -sS -X POST http://localhost:8080/api/cases/<id>/submit
+
+# Mail a code (202). With NOTIFICATION_SENDER=email it is in MailDev: http://localhost:1080
+curl -sS -i -X POST http://localhost:8080/api/cases/<id>/verification
+
+# Confirm it (200, "status": "SUBMITTED"); within 30 seconds the background job sends the case
+curl -sS -X POST http://localhost:8080/api/cases/<id>/verification/confirm \
+  -H 'Content-Type: application/json' -d '{"code":"<the six digits>"}'
 
 # Read it again: "status": "SENT"
 curl -sS http://localhost:8080/api/cases/<id>
@@ -282,7 +375,7 @@ curl -sS http://localhost:8080/api/cases/<id>
 # Its history
 curl -sS http://localhost:8080/api/cases/<id>/events
 
-# Submitting again is 409 "Otillåten statusändring"
+# Submitting or confirming again is 409 "Otillåten statusändring"
 curl -sS -X POST http://localhost:8080/api/cases/<id>/submit
 
 # To see DELIVERY_FAILED and the automatic retries, start the backend with
@@ -315,6 +408,15 @@ key to `municipalities` with an index. It may be empty only for a case created b
 those got the municipality at their position, and one at a position in no municipality kept none.
 Such a case cannot be delivered: the background job moves it to `NEEDS_ATTENTION`
 ([case-lifecycle.md](case-lifecycle.md)).
+
+V7 (`V7__reporter_and_email_verification.sql`) added the reporter: `reporter_first_name`,
+`reporter_last_name`, `reporter_email`, `reporter_phone`, `reporter_address` and
+`reporter_verified_at` (when the address was confirmed). They are empty only for a case created
+before V7. The database keeps a reporter whole: first name, last name and email all set or all
+empty, and no phone, address or confirmation without them. V7 also added the table
+`email_verification` (one row per code mail: the address, the code's hash, when it was sent and
+expires, failed attempts and when it was used), owned by `se.kommunfix.verification`
+([security.md](security.md#email-verification)).
 
 ## Sending: simulated or email to a test mailbox
 
@@ -354,6 +456,22 @@ Case 870fd6b4-… delivered (simulated, nothing was sent)
 
 The earlier setting `NOTIFICATION_RECIPIENT` no longer exists.
 
+**The reporter in the email.** After the position, the municipality's email has an "Anmälare"
+section: name, the email address (marked as confirmed), and phone and address when given:
+
+```
+Anmälare:
+Namn: Anna Andersson
+E-post: anna.andersson@example.se (bekräftad)
+Telefon: 070-123 45 67
+Adress: Storgatan 1, 411 01 Göteborg
+```
+
+**Code mails** go the same way: with `NOTIFICATION_SENDER=email` to the same SMTP server
+(MailDev), with `simulated` nowhere. They go to the reporter's own address, which is why it must be
+MailDev locally: MailDev keeps every mail and relays none. `kommunfix.verification.mail.*` takes
+its values from the settings above.
+
 ## Background jobs
 
 | Property | Environment variable | Default |
@@ -376,5 +494,8 @@ How a case is sent once even with two backend instances, and why delivery is *at
   case is sent again when its 10-minute lease ends ([case-lifecycle.md](case-lifecycle.md)).
 - A `NEEDS_ATTENTION` case cannot be sent again through the API yet; the staff list comes with
   login.
-- There is no owner check yet: anyone who knows a case id can submit it or read it and its
-  history. That comes with login.
+- There is no owner check yet: anyone who knows a case id can read it and its history, and ask for
+  a code to its reporter (limited to 3 mails in 10 minutes per address). Only the reporter, who
+  gets the code, can submit it. Owners come with login.
+- Code mails need `NOTIFICATION_SENDER=email` (MailDev). With `simulated` no mail is sent, so a
+  guest cannot submit.

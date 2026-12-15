@@ -36,7 +36,9 @@ class CaseMunicipalityIntegrationTest {
                         """
                         {"title": "Trasig brygga", "category": "%s",
                          "description": "Plankorna är lösa.", "latitude": %s,
-                         "longitude": %s, "imageKey": "%s"}
+                         "longitude": %s, "imageKey": "%s",
+                         "reporter": {"firstName": "Anna", "lastName": "Andersson",
+                                      "email": "anna.andersson@example.se"}}
                         """
                                 .formatted(category, lat, lon, IMAGE_KEY))
                 .exchange()

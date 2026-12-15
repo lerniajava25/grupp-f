@@ -77,7 +77,29 @@ class CaseControllerTest {
         body.put("latitude", 57.7066);
         body.put("longitude", 11.9668);
         body.put("imageKey", IMAGE_KEY);
+        body.put("reporter", validReporter());
         return body;
+    }
+
+    /** A valid reporter with every field, the optional ones included. */
+    private static Map<String, Object> validReporter() {
+        Map<String, Object> reporter = new LinkedHashMap<>();
+        reporter.put("firstName", "Anna");
+        reporter.put("lastName", "Andersson");
+        reporter.put("email", "anna.andersson@example.se");
+        reporter.put("phone", "070-123 45 67");
+        reporter.put("address", "Storgatan 1, 411 01 Göteborg");
+        return reporter;
+    }
+
+    /** Three 60-letter labels, then {@code end}: an address of 64 + 1 + 183 + end letters. */
+    private static String longDomain(String end) {
+        return ("d".repeat(60) + ".").repeat(3) + end;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> reporterOf(Map<String, Object> body) {
+        return (Map<String, Object>) body.get("reporter");
     }
 
     private static Map<String, Object> bodyWith(Consumer<Map<String, Object>> change) {
@@ -142,7 +164,49 @@ class CaseControllerTest {
                                 "Lyktan vid gångvägen lyser inte.",
                                 57.7066,
                                 11.9668,
-                                IMAGE_KEY));
+                                IMAGE_KEY,
+                                new ReporterRequest(
+                                        "Anna",
+                                        "Andersson",
+                                        "anna.andersson@example.se",
+                                        "070-123 45 67",
+                                        "Storgatan 1, 411 01 Göteborg")));
+    }
+
+    @Test
+    void phoneAndAddressAreOptional() throws Exception {
+        when(service.create(any())).thenReturn(storedCase());
+        Map<String, Object> body = validBody();
+        reporterOf(body).remove("phone");
+        reporterOf(body).remove("address");
+
+        postBody(body).andExpect(status().isCreated());
+
+        verify(service)
+                .create(
+                        new CreateCaseRequest(
+                                "Trasig gatlykta",
+                                "Gatubelysning",
+                                "Lyktan vid gångvägen lyser inte.",
+                                57.7066,
+                                11.9668,
+                                IMAGE_KEY,
+                                new ReporterRequest(
+                                        "Anna",
+                                        "Andersson",
+                                        "anna.andersson@example.se",
+                                        null,
+                                        null)));
+    }
+
+    @Test
+    void theResponseNeverContainsTheReporter() throws Exception {
+        when(service.create(any())).thenReturn(storedCase());
+
+        postBody(validBody())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.reporter").doesNotExist())
+                .andExpect(content().string(not(containsString("anna.andersson"))));
     }
 
     @Test
@@ -155,6 +219,11 @@ class CaseControllerTest {
                             b.put("description", "d".repeat(1000));
                             b.put("latitude", -90);
                             b.put("longitude", 180);
+                            reporterOf(b).put("firstName", "f".repeat(100));
+                            reporterOf(b).put("lastName", "l".repeat(100));
+                            reporterOf(b).put("email", "e".repeat(64) + "@" + longDomain("ddd.se"));
+                            reporterOf(b).put("phone", "+".repeat(1) + "4".repeat(29));
+                            reporterOf(b).put("address", "a".repeat(200));
                         }))
                 .andExpect(status().isCreated());
     }
@@ -206,6 +275,84 @@ class CaseControllerTest {
         verifyNoInteractions(service);
     }
 
+    @ParameterizedTest(name = "{0} = {1}")
+    @CsvSource(
+            nullValues = "MISSING",
+            value = {
+                "firstName, MISSING",
+                "firstName, '  '",
+                "firstName, TOO_LONG_100",
+                "firstName, 'Anna\\nBcc: x@example.se'",
+                "lastName, MISSING",
+                "lastName, ''",
+                "lastName, TOO_LONG_100",
+                "email, MISSING",
+                "email, ''",
+                "email, anna",
+                "email, anna@",
+                "email, '@example.se'",
+                "email, 'anna@example'",
+                "email, 'anna andersson@example.se'",
+                "email, 'anna@example.se, eva@example.se'",
+                "email, '\"anna\"@example.se'",
+                "email, TOO_LONG_EMAIL",
+                "phone, '12'",
+                "phone, 'ring mig'",
+                "phone, TOO_LONG_31",
+                "address, TOO_LONG_200",
+                "address, 'Storgatan 1\\r\\nTo: x'",
+            })
+    void anInvalidReporterFieldIs400AndNamesTheNestedField(String field, String value)
+            throws Exception {
+        Map<String, Object> body = validBody();
+        Map<String, Object> reporter = reporterOf(body);
+        if (value == null) {
+            reporter.remove(field);
+        } else if (value.equals("TOO_LONG_100")) {
+            reporter.put(field, "x".repeat(101));
+        } else if (value.equals("TOO_LONG_200")) {
+            reporter.put(field, "x".repeat(201));
+        } else if (value.equals("TOO_LONG_31")) {
+            reporter.put(field, "1".repeat(31));
+        } else if (value.equals("TOO_LONG_EMAIL")) {
+            reporter.put(field, "e".repeat(64) + "@" + longDomain("dddd.se"));
+        } else {
+            reporter.put(field, value.replace("\\n", "\n").replace("\\r", "\r"));
+        }
+
+        ResultActions result = postBody(body);
+
+        problem(result, 400, "Ogiltigt ärende", URL);
+        result.andExpect(jsonPath("$.fields.length()").value(1))
+                .andExpect(jsonPath("$.fields[0]").value("reporter." + field));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void aMissingReporterIs400AndNamesIt() throws Exception {
+        Map<String, Object> body = validBody();
+        body.remove("reporter");
+
+        ResultActions result = postBody(body);
+
+        problem(result, 400, "Ogiltigt ärende", URL);
+        result.andExpect(jsonPath("$.fields.length()").value(1))
+                .andExpect(jsonPath("$.fields[0]").value("reporter"));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void problemsNeverEchoTheReportersDetails() throws Exception {
+        Map<String, Object> body = validBody();
+        reporterOf(body).put("email", "anna.andersson@");
+        reporterOf(body).put("phone", "Storgatan");
+
+        postBody(body)
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(not(containsString("anna.andersson"))))
+                .andExpect(content().string(not(containsString("Storgatan"))));
+    }
+
     @Test
     void aNullCoordinateIsRejectedNotTurnedIntoZero() throws Exception {
         Map<String, Object> body = validBody();
@@ -232,6 +379,7 @@ class CaseControllerTest {
                                         "imageKey",
                                         "latitude",
                                         "longitude",
+                                        "reporter",
                                         "title")));
     }
 

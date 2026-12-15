@@ -51,9 +51,27 @@ Every failed attempt adds a `DELIVERY_FAILED` row, so every attempt is visible.
 Rows are only added, never changed. `GET /api/cases/{id}/events` returns them oldest first.
 Files: `cases/CaseEvent.java`, `backend/src/main/resources/db/migration/V2__create_case_events.sql`, `cases/CaseService.java` (`events`).
 
+### The reporter confirms their email address before submit — BUILT
+
+Every case is created with a reporter (first name, last name, email; phone and address optional).
+A guest's case is submitted only after the reporter's address is confirmed:
+
+```
+DRAFT ──POST …/verification──▶ code mailed ──POST …/verification/confirm (right code)──▶ SUBMITTED
+            (3 mails / 10 min per address)        (5 attempts, 10 minutes, once)
+```
+
+Confirming the right code marks the address as confirmed and submits the case in one transaction,
+so it is never "confirmed but not submitted". A wrong, expired or used code changes nothing on the
+case: it stays a `DRAFT`, and the user can ask for a new code. A draft that is never confirmed is
+deleted after 24 hours, like every draft. `POST /api/cases/{id}/submit` is `403` until the address is
+confirmed; login will later mark a logged-in user's verified address as confirmed when the case is
+created, so their case submits directly. The rules of the code: [security.md](security.md#email-verification).
+Files: `cases/CaseVerificationService.java`, `cases/CaseVerificationController.java`, `cases/CaseSubmissionService.java` (`verifyReporterAndSubmit`), `verification/VerificationService.java`.
+
 ### Submit only stores the case — BUILT
 
-`POST /api/cases/{id}/submit` approves the case and answers `200` with `SUBMITTED` at once. Nothing is sent in the request.
+`POST /api/cases/{id}/submit` (or a confirmed code) approves the case and answers `200` with `SUBMITTED` at once. Nothing is sent in the request.
 Pressing submit again is always safe: the answer is `200` (first time) or `409` (already submitted), never a second case.
 Files: `cases/CaseSubmissionService.java`, `cases/CaseSubmissionController.java`.
 
@@ -124,7 +142,8 @@ Files: `cases/DraftCleanupService.java`, `cases/CleanupProperties.java`, `cases/
 |-----|--------|
 | **A `NEEDS_ATTENTION` case can only be fixed by a developer.** | Until the staff list (Block E), the ERROR log line is the only signal, and moving the case on needs database access. A known, temporary dead end. |
 | **Uploaded images that never became a case are never deleted.** | `POST /api/images/analyze` stores the image before a case exists. If no case is created, nothing points to the image and the draft clean-up cannot find it. |
-| **Sent cases are kept forever.** | GDPR: keep personal data no longer than needed. |
+| **Sent cases are kept forever.** | GDPR: keep personal data no longer than needed. Since V7 that includes the reporter's name, email, phone and address ([security.md](security.md#personal-data-gdpr)). |
+| **A guest cannot submit without code mails.** | With `NOTIFICATION_SENDER=simulated` no code mail is sent, so a guest's case stays a draft and is deleted after 24 hours. Run with `email` and MailDev. |
 
 ## 3. Planned
 

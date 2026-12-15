@@ -2,8 +2,11 @@
 
 The branch `demo` is what we present on 2026-12-18. It has a mobile-first UI in `frontend/` and the
 backend changes made for the demo. The user takes or chooses a photo and gets a filled-in report
-that can be edited. There is no login. "Skicka" creates the case and approves it (`POST /api/cases`,
-then `POST /api/cases/{id}/submit`, [api-cases.md](api-cases.md)). The receipt shows the case
+that can be edited. There is no login: the user fills in their name and email (phone and address
+optional). "Skicka" creates the case, mails a six-digit code to that address, and the case is
+submitted once the user types the code in (`POST /api/cases`, `POST /api/cases/{id}/verification`,
+then `POST /api/cases/{id}/verification/confirm`, [api-cases.md](api-cases.md)). The code mail is
+in MailDev too, so it needs `NOTIFICATION_SENDER=email` (the default in `.env`). The receipt shows the case
 number, the municipality and the status, read every 5 seconds until it is `SENT` or
 `NEEDS_ATTENTION`. The case goes by email to the MailDev test mailbox (<http://localhost:1080>),
 never to a real municipality. "När" is not sent: the case API has no such field.
@@ -30,8 +33,22 @@ The same rules as at the top of [AGENTS.md](../AGENTS.md):
 - **`main` is frozen.** It gets no new pull requests until after the presentation.
 - **Never merge `main` into `demo`, or `demo` into `main`.** What to bring over to `main`, and how, is
   decided after the presentation.
-- **Never add a Flyway migration that `main` does not have.** `main` and `demo` use the same local
-  database. With a migration that `main` does not have, the backend on `main` no longer starts.
+- **Migrations are allowed on `demo`.** `demo` has `V7__reporter_and_email_verification.sql`, which
+  `main` does not have; the next free number is `V8` (`V8` and later are for login, see
+  [AGENTS.md](../AGENTS.md)).
+- **To run `main` again, reset the database volume.** `main` and `demo` use the same local database.
+  After `demo` has run, its schema has V7, and Flyway on `main` refuses to start (a migration it
+  does not know). Reset the database, which deletes every local case:
+
+  ```bash
+  git checkout main
+  docker compose --profile app down
+  docker volume ls | grep db-data   # the database volume, e.g. grupp-f_db-data
+  docker volume rm <the database volume>
+  docker compose --profile app up -d --build
+  ```
+
+  Going back to `demo` needs no reset: Flyway applies V7 on top of `main`'s schema.
 
 ## Good to know
 
