@@ -28,7 +28,7 @@ public record NeedsAttentionCase(
     public enum Reason {
         /** No municipality, so no recipient; "send again" is refused until that changes. */
         NO_MUNICIPALITY,
-        /** Every delivery attempt failed. */
+        /** Every delivery attempt failed, or one failed permanently (e.g. address rejected). */
         DELIVERY_GAVE_UP
     }
 
