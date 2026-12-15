@@ -1,5 +1,13 @@
 # AGENTS.md: rules for AI coding agents (and humans)
 
+## Active branch until the presentation 2026-12-18
+
+- **All work happens on the branch `demo`.** Branch from `demo` and open every PR against `demo`,
+  never against `main`.
+- **`main` is frozen.** It gets no new PRs until after the presentation.
+- **Stop and tell the human** if you find yourself on a branch made from `main`, or working on a PR
+  that targets `main`. Do not go on until they answer.
+
 This file is the single source of truth for how AI agents (Claude, Copilot, Codex, Cursor, …) work in
 this repo. `CLAUDE.md` only points here. Read it fully before making changes.
 
