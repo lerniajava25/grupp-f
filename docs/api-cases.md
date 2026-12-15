@@ -297,7 +297,8 @@ first, with only what staff need to decide (no description, position or image):
 ]
 ```
 
-`reason` is `DELIVERY_GAVE_UP` (every automatic attempt failed) or `NO_MUNICIPALITY` (no
+`reason` is `DELIVERY_GAVE_UP` (every automatic attempt failed, or one failed permanently, for
+example a rejected address) or `NO_MUNICIPALITY` (no
 recipient; `municipality` is then `null`). `lastEventAt` is when the case last changed status.
 
 ## `POST /api/staff/cases/{id}/resend`
