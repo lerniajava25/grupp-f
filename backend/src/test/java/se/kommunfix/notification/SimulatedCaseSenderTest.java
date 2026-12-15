@@ -28,8 +28,8 @@ class SimulatedCaseSenderTest {
                 "Anna Anderssons gatlykta",
                 "Gatubelysning",
                 "Lyktan utanför Storgatan 1 lyser inte.",
-                57.7066,
-                11.9668,
+                63.825847,
+                20.263035,
                 UUID.fromString("00000000-0000-4000-8000-000000000001"),
                 Instant.parse("2026-12-06T10:15:30Z"));
     }
@@ -48,8 +48,8 @@ class SimulatedCaseSenderTest {
                 .doesNotContain("Göteborg")
                 .doesNotContain("Anna")
                 .doesNotContain("Storgatan")
-                .doesNotContain("57.7066")
-                .doesNotContain("11.9668");
+                .doesNotContain("63.825847")
+                .doesNotContain("20.263035");
     }
 
     @Test
@@ -66,7 +66,7 @@ class SimulatedCaseSenderTest {
                 .contains(CASE_ID.toString())
                 .doesNotContain("Anna")
                 .doesNotContain("Storgatan")
-                .doesNotContain("57.7066")
+                .doesNotContain("63.825847")
                 .doesNotContain("kommun-1480")
                 .doesNotContain("Göteborg");
     }
