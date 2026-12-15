@@ -1,6 +1,6 @@
 // The case API: docs/api-cases.md. Messages for the user are Swedish and never contain the
 // server's detail or its JSON.
-import { ApiError, OFFLINE, SERVER } from "./api";
+import { ApiError, OFFLINE, SERVER, TOO_MANY } from "./api";
 
 export type CaseDraft = {
   title: string;
@@ -71,11 +71,12 @@ function invalidFields(fields: string[]): CaseError {
 
 function errorOf(status: number, body: unknown): CaseError {
   const problem = (body ?? {}) as Problem;
+  if (status === 429) return new CaseError(TOO_MANY, true);
   if (status >= 500 || typeof problem.title !== "string") return new CaseError(SERVER, true);
   if (status === 400 && Array.isArray(problem.fields)) {
     return invalidFields(problem.fields.filter((field) => typeof field === "string"));
   }
-  return new CaseError(problem.title, status === 429);
+  return new CaseError(problem.title, false);
 }
 
 async function request(url: string, init: RequestInit = {}) {

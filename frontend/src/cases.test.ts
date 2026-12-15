@@ -105,6 +105,13 @@ describe("createCase", () => {
     expect(error.canRetry).toBe(true);
   });
 
+  it("explains a 429 without a title, e.g. from a proxy", async () => {
+    fetchMock.mockResolvedValue(new Response("<html>429</html>", { status: 429 }));
+    const error = await errorOf(createCase(draft));
+    expect(error.message).toBe("För många försök, vänta en stund");
+    expect(error.canRetry).toBe(true);
+  });
+
   it.each([
     [500, { title: "Internal Server Error", trace: "java.lang.NullPointerException" }],
     [502, { title: "Bad Gateway" }],

@@ -27,6 +27,8 @@ const UNREADABLE = "Bilden gick inte att läsa. Ta en ny bild eller välj en ann
 const HEIC = "HEIC-bilder kan inte tas emot just nu. Välj en JPEG-bild eller försök igen senare.";
 export const OFFLINE = "Ingen kontakt med servern. Kontrollera din uppkoppling och försök igen.";
 export const SERVER = "Något gick fel hos oss. Försök igen om en stund.";
+/** The rate limit's 429 (docs/security.md). */
+export const TOO_MANY = "För många försök, vänta en stund";
 
 /** An error with a Swedish message for the user. Never contains anything from the server. */
 export class ApiError extends Error {
@@ -60,6 +62,7 @@ async function post(url: string, init: RequestInit) {
 function imageError(status: number, body: unknown): ApiError {
   const problem = (body ?? {}) as { title?: string; reason?: string };
   if (status === 413) return new ApiError(TOO_LARGE, false);
+  if (status === 429) return new ApiError(TOO_MANY, true);
   if (status === 400) {
     const wrongType = ["UNSUPPORTED_TYPE", "CONTENT_MISMATCH"].includes(problem.reason ?? "");
     return new ApiError(wrongType ? WRONG_TYPE : UNREADABLE, false);
