@@ -264,3 +264,47 @@ textarea:focus-visible {
   box-shadow: 0 1px 4px rgb(0 0 0 / 50%);
   rotate: -45deg;
 }
+
+.send-case .error {
+  margin-bottom: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 0.625rem;
+}
+
+.send-case .error ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.send-case .hint {
+  margin-top: 0.5rem;
+}
+
+.receipt h1 {
+  margin-top: 0;
+}
+
+.receipt dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.5rem 1rem;
+  margin: 0 0 1rem;
+}
+
+.receipt dt {
+  color: var(--muted);
+}
+
+.receipt dd {
+  margin: 0;
+}
+
+.receipt .case-id {
+  font-family: ui-monospace, monospace;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.receipt + .button {
+  width: 100%;
+}

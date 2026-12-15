@@ -1,8 +1,12 @@
 # Demo
 
 The branch `demo` has a mobile-first demo UI in `frontend/`. Everything else is the same as `main`.
-The user takes or chooses a photo and gets a filled-in report that can be edited. There is no login,
-and nothing is sent: the button "Skickas snart" is disabled.
+The user takes or chooses a photo and gets a filled-in report that can be edited. There is no login.
+"Skicka" creates the case and approves it (`POST /api/cases`, then `POST /api/cases/{id}/submit`,
+[api-cases.md](api-cases.md)). The receipt shows the case number, the municipality and the status,
+read every 5 seconds until it is `SENT` or `NEEDS_ATTENTION`. The case goes by email to the MailDev
+test mailbox (<http://localhost:1080>), never to a real municipality. "När" is not sent: the case API
+has no such field.
 
 ## Run or switch version
 

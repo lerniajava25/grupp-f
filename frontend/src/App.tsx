@@ -2,9 +2,12 @@ import { useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { analyzeImage, ApiError, findMunicipality } from "./api";
 import type { Analysis, DevicePosition, Position } from "./api";
+import type { Case, CaseDraft } from "./cases";
 import { formatDateTime } from "./format";
 import { devicePosition } from "./geolocation";
 import PinMap from "./PinMap";
+import Receipt from "./Receipt";
+import SendCase from "./SendCase";
 import "./App.css";
 
 // The display names of se.kommunfix.ai.Category in the backend.
@@ -70,6 +73,7 @@ function App() {
   const [place, setPlace] = useState<Place | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
   const [municipality, setMunicipality] = useState<Municipality>({ step: "idle" });
+  const [sent, setSent] = useState<Case | null>(null);
   const latestUpload = useLatest();
   const latestLookup = useLatest();
 
@@ -86,6 +90,7 @@ function App() {
     setPlace(null);
     setMapOpen(false);
     setMunicipality({ step: "idle" });
+    setSent(null);
   }
 
   function setField(event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) {
@@ -168,12 +173,37 @@ function App() {
   // HEIC can only be shown by Safari: elsewhere the stored JPEG is shown when it is ready.
   const preview = image?.preview ?? (image && analysis && `/api/images/${analysis.objectKey}`);
 
+  // "När" is not part of the case API (docs/api-cases.md), so it is not sent.
+  const { title, category, description } = fields;
+  const draft: CaseDraft | null =
+    analysis && place && !busy
+      ? { title, category, description, ...place.position, imageKey: analysis.objectKey }
+      : null;
+
+  const header = (
+    <header className="header">
+      <span className="logo">KommunFix</span>
+      <span className="badge">Demo</span>
+    </header>
+  );
+
+  if (sent) {
+    return (
+      <div className="app">
+        {header}
+        <main>
+          <Receipt initial={sent} />
+          <button type="button" className="button" onClick={reset}>
+            Skapa en ny felanmälan
+          </button>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="app">
-      <header className="header">
-        <span className="logo">KommunFix</span>
-        <span className="badge">Demo</span>
-      </header>
+      {header}
 
       <main>
         <h1>Ny felanmälan</h1>
@@ -335,7 +365,9 @@ function App() {
                   <p className="recipient">
                     <strong>{municipality.name}</strong> <span className="badge">Testadress</span>
                   </p>
-                  <p className="hint">Det här är en demo. Inget skickas till kommunen.</p>
+                  <p className="hint">
+                    Det här är en demo. Ärendet går till en testbrevlåda, inte till kommunen.
+                  </p>
                 </>
               )}
               {municipality.step === "loading" && <p className="hint">Söker kommun…</p>}
@@ -357,9 +389,7 @@ function App() {
             )}
           </section>
 
-          <button type="submit" className="button primary send" disabled>
-            Skickas snart
-          </button>
+          <SendCase draft={draft} onSent={setSent} />
           {image && (
             <button type="button" className="button" onClick={reset}>
               Skapa en ny felanmälan
