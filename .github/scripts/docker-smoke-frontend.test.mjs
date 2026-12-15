@@ -4,55 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-const SCRIPT = join(HERE, "docker-smoke.sh");
-const INDEX = '<!doctype html><html><body><div id="root"></div></body></html>';
-const OK = '{"status":"ok"}';
-
-/** index / route / api: what the frontend port answers ("" = connection error). */
-function smoke(t, { index = INDEX, route = INDEX, api = OK, backend = OK, frontendUpExit = 0 } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "docker-smoke-frontend-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const bin = join(dir, "bin");
-  const calls = join(dir, "calls.log");
-  mkdirSync(bin);
-  writeFileSync(join(dir, ".env"), "POSTGRES_PASSWORD=x\n");
-  writeFileSync(calls, "");
-  const fake = (name, body) => {
-    writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> "${calls}"\n${body}\n`);
-    chmodSync(join(bin, name), 0o755);
-  };
-  const answer = (body) => (body ? `printf '%s' '${body}'; exit 0` : "exit 7");
-  fake(
-    "docker",
-    `case "$*" in
-  *" up "*frontend) exit ${frontendUpExit} ;;
-  *" logs "*frontend) echo "frontend-1  | [emerg] host not found in upstream"; exit 0 ;;
-  *) exit 0 ;;
-esac`,
-  );
-  fake(
-    "curl",
-    `case "$*" in
-  *:8080/api/health) ${answer(backend)} ;;
-  *:8081/api/health) ${answer(api)} ;;
-  *:8081/) ${answer(index)} ;;
-  *:8081/*) ${answer(route)} ;;
-  *) exit 7 ;;
-esac`,
-  );
-  const r = spawnSync("bash", [SCRIPT, "--frontend"], {
-    cwd: dir,
-    encoding: "utf8",
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, SMOKE_TIMEOUT: "2", SMOKE_INTERVAL: "0.2" },
-  });
-  return { status: r.status, out: r.stdout + r.stderr, calls: readFileSync(calls, "utf8") };
-}
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { HERE, INDEX, SCRIPT, smoke } from "./docker-smoke-harness.mjs";
 
 test("passes when Nginx serves index.html and proxies /api/health", (t) => {
   const { status, out, calls } = smoke(t);

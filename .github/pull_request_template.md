@@ -8,7 +8,7 @@
 
 ## Checklist
 
-- [ ] Branch is `feature/…`, `fix/…` or `chore/…` and targets `main`
+- [ ] Branch is `feature/…`, `fix/…` or `chore/…` and targets `demo` (until the presentation 2026-12-18, then `main`)
 - [ ] Commits follow Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:` …)
 - [ ] Written test-first (Red → Green → Refactor); new behaviour is covered by tests
 - [ ] `./mvnw verify` (from the repo root) passes locally (and frontend lint/test/build if touched)

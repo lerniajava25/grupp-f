@@ -3,7 +3,11 @@
 # `docker compose --profile app` (PostGIS, Garage, garage-init, backend) and fails unless
 # /api/health answers {"status":"ok"} within SMOKE_TIMEOUT seconds. Never pushes an image.
 # With --frontend (always used in CI) it then builds and starts frontend/Dockerfile and fails unless
-# Nginx serves index.html on / and on a client-side route, and proxies /api/health to the backend.
+# Nginx serves index.html on / and on a client-side route, and proxies /api/health to the backend,
+# and unless the configuration Nginx runs with (`nginx -T` in the container) passes the incoming
+# X-Forwarded-Proto on (its own scheme only when the header is missing) and X-Forwarded-Host too.
+# Behind the tunnel Nginx gets plain HTTP, so its own scheme would make every request http for the
+# backend. No endpoint under /api shows the scheme the backend sees, so the configuration is checked.
 # The backend is started and checked first: a backend that crashes is reported as such, instead of
 # `up` waiting for it to become healthy before starting the frontend.
 # Always tears everything down (including its volumes), in its own compose project
@@ -86,4 +90,21 @@ if [ "$FRONTEND" = true ]; then
   answers "$FRONTEND_URL/api/health" "$HEALTH_OK" \
     || fail frontend "frontend /api/health did not answer ok through Nginx within ${TIMEOUT} s"
   echo "docker-smoke: OK: frontend serves index.html and proxies /api/health"
+
+  nginx_conf="$(docker compose --profile app exec -T frontend nginx -T 2>/dev/null || true)"
+  forwarded_ok=true
+  for pattern in \
+    'map[[:space:]]+\$http_x_forwarded_proto[[:space:]]+\$forwarded_proto[[:space:]]*\{' \
+    '^[[:space:]]*default[[:space:]]+\$http_x_forwarded_proto;' \
+    '^[[:space:]]*""[[:space:]]+\$scheme;' \
+    'proxy_set_header[[:space:]]+X-Forwarded-Proto[[:space:]]+\$forwarded_proto;' \
+    'proxy_set_header[[:space:]]+X-Forwarded-Host[[:space:]]+\$http_x_forwarded_host;'; do
+    printf '%s\n' "$nginx_conf" | grep -Eq "$pattern" || forwarded_ok=false
+  done
+  if printf '%s\n' "$nginx_conf" | grep -Eq 'X-Forwarded-Proto[[:space:]]+\$scheme;'; then
+    forwarded_ok=false
+  fi
+  [ "$forwarded_ok" = true ] \
+    || fail frontend "frontend: Nginx does not pass X-Forwarded-Proto (with \$scheme only as fallback) and X-Forwarded-Host on to the backend (nginx -T)"
+  echo "docker-smoke: OK: Nginx passes X-Forwarded-Proto (or its own scheme) and X-Forwarded-Host on"
 fi
