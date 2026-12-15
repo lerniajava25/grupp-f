@@ -2,6 +2,15 @@
 // server's detail or its JSON.
 import { ApiError, OFFLINE, SERVER, TOO_MANY } from "./api";
 
+/** Who reports the case. Phone and address are optional: blank means not given. */
+export type Reporter = {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  address: string;
+};
+
 export type CaseDraft = {
   title: string;
   category: string;
@@ -9,11 +18,13 @@ export type CaseDraft = {
   latitude: number;
   longitude: number;
   imageKey: string;
+  reporter: Reporter;
 };
 
 export type CaseStatus = "DRAFT" | "SUBMITTED" | "DELIVERY_FAILED" | "SENT" | "NEEDS_ATTENTION";
 
-export type Case = CaseDraft & {
+/** A case as the backend returns it: never with the reporter. */
+export type Case = Omit<CaseDraft, "reporter"> & {
   id: string;
   status: CaseStatus;
   createdAt: string;
@@ -44,19 +55,43 @@ const FIELD_TEXTS: Record<string, string> = {
   description: "Beskrivning: fyll i en beskrivning på högst 1000 tecken.",
   position: "Plats: välj platsen på kartan.",
   imageKey: "Bild: ta ett nytt foto eller välj bilden igen.",
+  reporter: "Dina uppgifter: fyll i förnamn, efternamn och e-post.",
+  "reporter.address": "Adress: högst 200 tecken, på en rad.",
+  "reporter.email": "E-post: fyll i en e-postadress, till exempel namn@exempel.se.",
+  "reporter.firstName": "Förnamn: fyll i ditt förnamn, högst 100 tecken.",
+  "reporter.lastName": "Efternamn: fyll i ditt efternamn, högst 100 tecken.",
+  "reporter.phone": "Telefon: bara siffror, mellanslag, +, - och parenteser, 5–30 tecken.",
 };
+
+// The email verification (docs/api-cases.md): one text per "reason" of the backend's problem.
+const WRONG_CODE = "Fel kod. Kontrollera koden i mejlet och försök igen.";
+const CODE_EXPIRED = "Koden har gått ut. Skicka en ny kod.";
+const TOO_MANY_ATTEMPTS = "För många felaktiga försök. Skicka en ny kod.";
+const CODE_FORMAT = "Skriv in de sex siffrorna från mejlet.";
+const CODE_MAIL_FAILED = "Koden kunde inte skickas. Försök igen om en stund.";
+
+function tooManyCodeMails(retryAfter: string | null): string {
+  const seconds = Number(retryAfter);
+  const minutes = Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds / 60) : 10;
+  return `Du har fått tre koder på kort tid. Vänta ${minutes} ${
+    minutes === 1 ? "minut" : "minuter"
+  } och försök igen.`;
+}
 
 /** An error with a Swedish message, and for invalid fields one Swedish line per field. */
 export class CaseError extends ApiError {
   readonly fields: string[];
+  /** The code no longer works: the user has to ask for a new one. */
+  readonly needsNewCode: boolean;
 
-  constructor(message: string, canRetry: boolean, fields: string[] = []) {
+  constructor(message: string, canRetry: boolean, fields: string[] = [], needsNewCode = false) {
     super(message, canRetry);
     this.fields = fields;
+    this.needsNewCode = needsNewCode;
   }
 }
 
-type Problem = { title?: unknown; fields?: unknown; currentStatus?: unknown };
+type Problem = { title?: unknown; fields?: unknown; currentStatus?: unknown; reason?: unknown };
 
 function invalidFields(fields: string[]): CaseError {
   const noMunicipality = fields.includes("latitude") && fields.includes("longitude");
@@ -69,8 +104,20 @@ function invalidFields(fields: string[]): CaseError {
   return new CaseError(noMunicipality ? NO_MUNICIPALITY : "Ogiltigt ärende", false, lines);
 }
 
-function errorOf(status: number, body: unknown): CaseError {
+function errorOf(status: number, body: unknown, retryAfter: string | null = null): CaseError {
   const problem = (body ?? {}) as Problem;
+  switch (problem.reason) {
+    case "WRONG_CODE":
+      return new CaseError(WRONG_CODE, false);
+    case "CODE_EXPIRED":
+      return new CaseError(CODE_EXPIRED, false, [], true);
+    case "TOO_MANY_ATTEMPTS":
+      return new CaseError(TOO_MANY_ATTEMPTS, false, [], true);
+    case "TOO_MANY_CODE_MAILS":
+      return new CaseError(tooManyCodeMails(retryAfter), true);
+    case "CODE_MAIL_FAILED":
+      return new CaseError(CODE_MAIL_FAILED, true);
+  }
   if (status === 429) return new CaseError(TOO_MANY, true);
   if (status >= 500 || typeof problem.title !== "string") return new CaseError(SERVER, true);
   if (status === 400 && Array.isArray(problem.fields)) {
@@ -94,7 +141,12 @@ async function request(url: string, init: RequestInit = {}) {
   } catch {
     // Not JSON (e.g. Nginx's error pages): the status decides.
   }
-  return { status: response.status, ok: response.ok, body };
+  return {
+    status: response.status,
+    ok: response.ok,
+    body,
+    retryAfter: response.headers.get("Retry-After"),
+  };
 }
 
 async function caseFrom(url: string, init?: RequestInit): Promise<Case> {
@@ -103,14 +155,63 @@ async function caseFrom(url: string, init?: RequestInit): Promise<Case> {
   return body as Case;
 }
 
-/** Creates the case as a draft. */
+const optional = (value: string) => value.trim() || null;
+
+/** Creates the case as a draft, with its reporter. */
 export function createCase(draft: CaseDraft): Promise<Case> {
-  const { title, category, description, latitude, longitude, imageKey } = draft;
+  const { title, category, description, latitude, longitude, imageKey, reporter } = draft;
   return caseFrom("/api/cases", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title, category, description, latitude, longitude, imageKey }),
+    body: JSON.stringify({
+      title,
+      category,
+      description,
+      latitude,
+      longitude,
+      imageKey,
+      reporter: {
+        firstName: reporter.firstName.trim(),
+        lastName: reporter.lastName.trim(),
+        email: reporter.email.trim(),
+        phone: optional(reporter.phone),
+        address: optional(reporter.address),
+      },
+    }),
   });
+}
+
+/** Mails a six-digit code to the case's reporter. */
+export async function requestCode(id: string): Promise<void> {
+  const { status, ok, body, retryAfter } = await request(
+    `/api/cases/${encodeURIComponent(id)}/verification`,
+    { method: "POST" },
+  );
+  if (!ok) throw errorOf(status, body, retryAfter);
+}
+
+/**
+ * Confirms the code, which submits the case. Pressing again is safe: a 409 for a case that is no
+ * longer a draft means an earlier press arrived, so the case is read instead.
+ */
+export async function confirmCode(id: string, code: string): Promise<Case> {
+  const { status, ok, body } = await request(
+    `/api/cases/${encodeURIComponent(id)}/verification/confirm`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: code.replace(/\s/g, "") }),
+    },
+  );
+  if (ok && body) return body as Case;
+  if (status === 400 && Array.isArray((body as Problem | null)?.fields)) {
+    throw new CaseError(CODE_FORMAT, false);
+  }
+  const currentStatus = (body as Problem | null)?.currentStatus;
+  if (status === 409 && typeof currentStatus === "string" && currentStatus !== "DRAFT") {
+    return getCase(id);
+  }
+  throw errorOf(status, body);
 }
 
 /** Reads one case. */

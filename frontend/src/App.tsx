@@ -2,11 +2,12 @@ import { useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { analyzeImage, ApiError, findMunicipality } from "./api";
 import type { Analysis, DevicePosition, Position } from "./api";
-import type { Case, CaseDraft } from "./cases";
+import type { Case, CaseDraft, Reporter } from "./cases";
 import { formatDateTime } from "./format";
 import { devicePosition } from "./geolocation";
 import PinMap from "./PinMap";
 import Receipt from "./Receipt";
+import ReporterFields from "./ReporterFields";
 import SendCase from "./SendCase";
 import "./App.css";
 
@@ -27,6 +28,7 @@ const ACCEPT = "image/jpeg,image/png,image/webp,image/heic";
 const GOTHENBURG: Position = { latitude: 57.7089, longitude: 11.9746 };
 
 const EMPTY_FIELDS = { when: "", category: "", title: "", description: "" };
+const NO_REPORTER: Reporter = { firstName: "", lastName: "", email: "", phone: "", address: "" };
 
 type Image = { file: File; preview: string | null; device: DevicePosition | null };
 
@@ -66,7 +68,11 @@ function useLatest() {
   };
 }
 
-function App() {
+/**
+ * @param reporter fills in "Dina uppgifter" (login will pass the user's profile). The fields stay
+ *     editable, and they are kept for the next report.
+ */
+function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter } = {}) {
   const [image, setImage] = useState<Image | null>(null);
   const [upload, setUpload] = useState<Upload>({ step: "idle" });
   const [fields, setFields] = useState(EMPTY_FIELDS);
@@ -74,6 +80,7 @@ function App() {
   const [mapOpen, setMapOpen] = useState(false);
   const [municipality, setMunicipality] = useState<Municipality>({ step: "idle" });
   const [sent, setSent] = useState<Case | null>(null);
+  const [reporter, setReporter] = useState<Reporter>(initialReporter);
   const latestUpload = useLatest();
   const latestLookup = useLatest();
 
@@ -177,7 +184,14 @@ function App() {
   const { title, category, description } = fields;
   const draft: CaseDraft | null =
     analysis && place && !busy
-      ? { title, category, description, ...place.position, imageKey: analysis.objectKey }
+      ? {
+          title,
+          category,
+          description,
+          ...place.position,
+          imageKey: analysis.objectKey,
+          reporter,
+        }
       : null;
 
   const header = (
@@ -356,6 +370,8 @@ function App() {
               />
             </section>
           </fieldset>
+
+          <ReporterFields value={reporter} onChange={setReporter} />
 
           <section className="card" role="group" aria-labelledby="recipient">
             <h2 id="recipient">Skickas till</h2>
