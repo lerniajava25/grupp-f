@@ -64,7 +64,6 @@ services:
       - "127.0.0.1:${MAILDEV_WEB_PORT:-1080}:1080" # Web UI
 
   # Optional: the backend in Docker (profile "app"), for testing without IntelliJ.
-  # Swagger UI: http://localhost:8080/swagger-ui.html
   backend:
     profiles: ["app"]
     restart: unless-stopped

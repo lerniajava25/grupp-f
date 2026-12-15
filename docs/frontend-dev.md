@@ -20,8 +20,6 @@ port 8080, so keep `BACKEND_PORT=8080` in `.env`. To change the port 8081, set `
 
 ## API docs
 
-- **Swagger UI:** <http://localhost:8080/swagger-ui.html>, where you can try every endpoint. It is on
-  the backend's port, not the frontend's.
 - **Images:** [api-images.md](api-images.md) (upload, AI suggestion, show a stored image)
 - **Cases:** [api-cases.md](api-cases.md)
 - **Municipalities:** [api-municipalities.md](api-municipalities.md)

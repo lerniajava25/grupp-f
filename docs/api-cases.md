@@ -170,6 +170,7 @@ field values: descriptions and positions can be personal data.
 | 400 | `Ogiltigt id` | Any `/api/cases/{id}...` path with an id that is not a UUID. |
 | 404 | `Ärendet finns inte` | Any `/api/cases/{id}...` path with an unknown id. |
 | 409 | `Otillåten statusändring` | Submit of a case that is not `DRAFT`. `currentStatus` says what it is. |
+| 429 | `För många försök, vänta en stund` | More than 10 `POST /api/cases` a minute from one client. `Retry-After` gives the seconds to wait. Nothing is stored. ([security.md](security.md)) |
 
 ### Invalid fields
 
