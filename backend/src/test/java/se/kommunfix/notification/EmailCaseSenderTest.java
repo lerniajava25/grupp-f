@@ -85,8 +85,8 @@ class EmailCaseSenderTest {
                 "Anna Anderssons gatlykta",
                 "Gatubelysning",
                 "Lyktan utanför Storgatan 1 lyser inte.",
-                57.7066,
-                11.9668,
+                63.825847,
+                20.263035,
                 IMAGE_KEY,
                 Instant.parse("2026-12-06T10:15:30Z"));
     }
@@ -343,7 +343,7 @@ class EmailCaseSenderTest {
                 .doesNotContain("kommun-1480")
                 .doesNotContain("Anna")
                 .doesNotContain("Storgatan")
-                .doesNotContain("57.7066")
+                .doesNotContain("63.825847")
                 .doesNotContain("Göteborg");
     }
 }

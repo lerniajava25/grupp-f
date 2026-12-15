@@ -271,8 +271,8 @@ class CaseDeliveryServiceTest {
                         "Anna Anderssons brygga",
                         "Bryggan vid Storgatan 1 är trasig.",
                         Category.OTHER,
-                        57.1000,
-                        11.5800,
+                        63.825847,
+                        20.263035,
                         UUID.randomUUID());
         ReflectionTestUtils.setField(nowhere, "id", UUID.randomUUID());
         nowhere.changeStatusTo(CaseStatus.SUBMITTED);
@@ -291,7 +291,7 @@ class CaseDeliveryServiceTest {
                 .contains(String.valueOf(nowhere.getId()))
                 .contains("no municipality")
                 .doesNotContain("Anna")
-                .doesNotContain("57.1");
+                .doesNotContain("63.825847");
     }
 
     // ---------------------------------------------------------------- robustness

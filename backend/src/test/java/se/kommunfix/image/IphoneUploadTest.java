@@ -250,17 +250,17 @@ class IphoneUploadTest {
 
     @ParameterizedTest
     @CsvSource({
-        "90.01, 18.1, 5",
-        "-90.01, 18.1, 5",
-        "59.3, 180.01, 5",
-        "59.3, -180.01, 5",
-        "59.3, 18.1, -1",
-        "NaN, 18.1, 5",
-        "59.3, Infinity, 5",
-        "59.3, 18.1, NaN",
-        "abc777, 18.1, 5",
-        "59.3, , 5",
-        ", 18.1, 5",
+        "90.01, 20.263035, 5",
+        "-90.01, 20.263035, 5",
+        "63.825847, 180.01, 5",
+        "63.825847, -180.01, 5",
+        "63.825847, 20.263035, -1",
+        "NaN, 20.263035, 5",
+        "63.825847, Infinity, 5",
+        "63.825847, 20.263035, NaN",
+        "abc777, 20.263035, 5",
+        "63.825847, , 5",
+        ", 20.263035, 5",
         ", , 5",
     })
     void anInvalidPositionIs400AndNothingIsStoredOrLogged(
@@ -279,6 +279,9 @@ class IphoneUploadTest {
                 .andExpect(jsonPath("$.title").value("Ogiltig position"))
                 .andExpect(content().string(not(containsString("abc777"))));
         verifyNoInteractions(s3);
-        assertThat(output).doesNotContain("59.3").doesNotContain("18.1").doesNotContain("abc777");
+        assertThat(output)
+                .doesNotContain("63.825847")
+                .doesNotContain("20.263035")
+                .doesNotContain("abc777");
     }
 }
