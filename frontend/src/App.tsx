@@ -35,7 +35,7 @@ const NO_REPORTER: Reporter = { firstName: "", lastName: "", email: "", phone: "
 type Image = { file: File; preview: string | null; device: DevicePosition | null };
 
 type Upload =
-  | { step: "idle" | "locating" | "analyzing" }
+  | { step: "idle" | "locating" | "resizing" | "analyzing" }
   | { step: "done"; analysis: Analysis }
   | { step: "failed"; message: string; canRetry: boolean };
 
@@ -46,9 +46,9 @@ type Municipality =
   | { step: "found"; name: string }
   | { step: "failed"; message: string };
 
-/** Some browsers do not know the type of a HEIC file and leave it empty. */
+/** Some browsers do not know the type of a HEIC or DNG file and leave it empty. */
 const isImage = (file: File) =>
-  file.type.startsWith("image/") || (file.type === "" && /\.hei[cf]$/i.test(file.name));
+  file.type.startsWith("image/") || (file.type === "" && /\.(hei[cf]|dng)$/i.test(file.name));
 
 const messageOf = (error: unknown) =>
   error instanceof ApiError ? error : new ApiError("Något gick fel. Försök igen.", true);
@@ -89,7 +89,8 @@ function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter 
   const [roadRecipient, setRoadRecipient] = useState<Recipient | null>(null);
   const latestRecipient = useLatest();
 
-  const busy = upload.step === "locating" || upload.step === "analyzing";
+  const busy =
+    upload.step === "locating" || upload.step === "resizing" || upload.step === "analyzing";
   const analysis = upload.step === "done" ? upload.analysis : null;
 
   function reset() {
@@ -162,9 +163,15 @@ function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter 
   }
 
   async function send(file: File, device: DevicePosition | null, signal: AbortSignal) {
-    setUpload({ step: "analyzing" });
+    setUpload({ step: "resizing" });
     try {
-      const result = await analyzeImage(file, device, signal);
+      // Over 10 MB, or a format the backend refuses (DNG): a smaller JPEG. Loaded only when an
+      // image is chosen, so the EXIF libraries do not slow down the first page.
+      const { prepareUpload } = await import("./resize");
+      const upload = await prepareUpload(file);
+      if (signal.aborted) return;
+      setUpload({ step: "analyzing" });
+      const result = await analyzeImage(upload, device, signal);
       if (!signal.aborted) showAnalysis(result);
     } catch (error) {
       if (signal.aborted) return;
@@ -281,7 +288,9 @@ function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter 
                   <span className="spinner" aria-hidden="true" />
                   {upload.step === "locating"
                     ? "Hämtar din position…"
-                    : "AI:n tittar på bilden. Det kan ta upp till en minut."}
+                    : upload.step === "resizing"
+                      ? "Förminskar bilden…"
+                      : "AI:n tittar på bilden. Det kan ta upp till en minut."}
                 </p>
               )}
               {analysis && !analysis.suggestion && (
