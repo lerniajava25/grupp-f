@@ -74,7 +74,7 @@ More detail, including the development rules, is in [AGENTS.md](AGENTS.md).
 | Database | PostgreSQL + PostGIS |
 | Image storage | Garage (S3-compatible) |
 | AI | Spring AI 2.1 + Google GenAI (Gemini Flash, free tier); a fake analyzer without a key |
-| Frontend | React + Vite + TypeScript, Leaflet maps; tests with Vitest + Testing Library |
+| Frontend | React + Vite + TypeScript, Leaflet maps, exifr + piexifjs (resizing photos before upload); tests with Vitest + Testing Library |
 | CI/CD | GitHub Actions |
 | Local dev | Docker Compose |
 
@@ -262,8 +262,11 @@ other error, the API still answers `200` with `"suggestion": null`.
 
 ### Image formats
 
-The backend accepts **JPEG, PNG, WebP and HEIC** (at most 10 MB). Java decodes the first three
-itself. **HEIC** (the iPhone camera's default) is converted by `heif-convert` from libheif, which is
+The backend accepts **JPEG, PNG, WebP and HEIC** (at most 10 MB). A larger photo, or a format the
+backend refuses but the browser can decode (an iPhone ProRAW DNG), is made a JPEG of at most 4032 px
+in the browser first, keeping only its GPS position and capture time
+([docs/api-images.md](docs/api-images.md#resizing-in-the-browser-before-upload)). Java decodes the
+first three itself. **HEIC** (the iPhone camera's default) is converted by `heif-convert` from libheif, which is
 in the backend's Docker image.
 
 When you run the backend in IntelliJ or with Maven, HEIC needs libheif on your computer: `brew install

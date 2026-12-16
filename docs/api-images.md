@@ -189,6 +189,37 @@ Limits (`application.properties`): `spring.servlet.multipart.max-file-size=10MB`
 `StorageService`), `max-request-size=11MB`, `server.tomcat.max-swallow-size=12MB` (so an oversized
 upload gets the 413 response instead of a reset connection).
 
+### Resizing in the browser before upload
+
+The 10 MB limit stays on the server. The frontend (`frontend/src/resize.ts`) makes a photo fit
+**before** uploading it, so that e.g. an iPhone ProRAW DNG of 30 MB can still be reported:
+
+| The chosen file | What is uploaded |
+|-----------------|------------------|
+| JPEG, PNG, WebP or HEIC (also `image/jpg`, `image/heif`, or no type but a `.heic`/`.heif` name) of at most 10 MB | The file, unchanged, as before. |
+| Larger than 10 MB, or a format the backend refuses that the browser can decode (DNG, GIF, …) | A new JPEG, made in the browser (below). |
+| A format the browser cannot decode (e.g. DNG outside Safari) | Nothing. The page says "Bildformatet kan inte läsas. Ta bilden som JPEG eller HEIC och försök igen." |
+
+The new JPEG:
+
+1. **Metadata is read from the original** with [exifr](https://github.com/MikeKovarik/exifr)
+   (JPEG, HEIC, DNG/TIFF): the GPS position and `DateTimeOriginal`.
+2. The browser **decodes** it (`createImageBitmap` with `imageOrientation: "from-image"`, so the
+   pixels are turned upright by the original's Orientation), **scales** it so that the long edge
+   is at most **4032 px** (never larger than the original), and **encodes a JPEG at quality 0.85**.
+   If that is over 10 MB it tries 0.75, 0.65 and 0.55. A JPEG still over 10 MB at 0.55 is refused
+   before the upload with the usual 10 MB message.
+3. **Only the GPS position and `DateTimeOriginal` are written back** (with
+   [piexifjs](https://github.com/hMatoba/piexifjs)), plus Orientation 1. Every other tag (camera,
+   lens, software, `OffsetTimeOriginal`, thumbnails) is left out. Browsers may add a colour profile
+   (ICC), which holds no personal data.
+
+So the backend sees the same position and capture time as in the original, and the rule for the
+[device's position](#location) still works: `DateTimeOriginal` is copied exactly, and without an
+offset the backend reads it as Swedish time, as for any photo taken in Sweden. While the browser
+works the page shows "Förminskar bilden…". The EXIF libraries are loaded only when an image is
+chosen.
+
 ### Examples
 
 ```bash
