@@ -22,6 +22,8 @@ import java.util.List;
 import java.util.UUID;
 import se.kommunfix.ai.Category;
 import se.kommunfix.municipality.Municipality;
+import se.kommunfix.road.Road;
+import se.kommunfix.road.RoadOwner;
 
 /**
  * A problem reported by a citizen: one row in the table {@code cases} (created by the Flyway
@@ -87,6 +89,19 @@ public class Case {
     /** When the reporter's email address was verified; null until then (migration V7). */
     private Instant reporterVerifiedAt;
 
+    /**
+     * Who maintains the road at the position (migration V8): only for a road category with a road
+     * within 25 m, found when the case is created; null otherwise or if NVDB's owner is unknown.
+     * STATE sends the case to Trafikverket (docs/api-road-owners.md).
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    private RoadOwner roadOwner;
+
+    /** The road's number as on signs, e.g. "40" or "E6.20"; null for most streets (V8). */
+    @Column(length = 32)
+    private String roadNumber;
+
     /** The history, oldest first. Saved together with the case (cascade). */
     @OneToMany(mappedBy = "reportedCase", cascade = CascadeType.ALL)
     @OrderBy("occurredAt ASC, id ASC")
@@ -128,6 +143,34 @@ public class Case {
             UUID imageKey,
             Municipality municipality,
             Reporter reporter) {
+        this(
+                title,
+                description,
+                category,
+                latitude,
+                longitude,
+                imageKey,
+                municipality,
+                reporter,
+                null);
+    }
+
+    /**
+     * A new draft case by a reporter (not yet verified), created now, on a road ({@code road} null
+     * if it is not about a road or there is none at the position).
+     */
+    public Case(
+            String title,
+            String description,
+            Category category,
+            double latitude,
+            double longitude,
+            UUID imageKey,
+            Municipality municipality,
+            Reporter reporter,
+            Road road) {
+        this.roadOwner = road == null ? null : road.owner();
+        this.roadNumber = road == null ? null : road.roadNumber();
         this.municipality = municipality;
         this.reporter = reporter;
         this.title = title;
@@ -196,9 +239,41 @@ public class Case {
         return imageKey;
     }
 
-    /** The municipality the case is sent to; null if it has none (see the field). */
+    /** The municipality at the position; null if it has none (see the field). */
     public Municipality getMunicipality() {
         return municipality;
+    }
+
+    /** Null if the case is not about a road, there is none at the position, or it is unknown. */
+    public RoadOwner getRoadOwner() {
+        return roadOwner;
+    }
+
+    public String getRoadNumber() {
+        return roadNumber;
+    }
+
+    /** A road case on a state road goes to Trafikverket, every other case to the municipality. */
+    public boolean isForTrafikverket() {
+        return roadOwner == RoadOwner.STATE;
+    }
+
+    /**
+     * Who the case is sent to; null for a case without a municipality that is not for Trafikverket.
+     */
+    public String getRecipientName() {
+        if (isForTrafikverket()) {
+            return Trafikverket.NAME;
+        }
+        return municipality == null ? null : municipality.getName();
+    }
+
+    /** Where the case is sent; null when {@link #getRecipientName()} is. */
+    public String getRecipientAddress() {
+        if (isForTrafikverket()) {
+            return Trafikverket.ADDRESS;
+        }
+        return municipality == null ? null : municipality.getContactEmail();
     }
 
     public CaseStatus getStatus() {

@@ -7,9 +7,9 @@
 - **`main` is frozen.** It gets no new PRs until after the presentation.
 - **Stop and tell the human** if you find yourself on a branch made from `main`, or working on a PR
   that targets `main`. Do not go on until they answer.
-- **Migrations are allowed on `demo`.** `V7__reporter_and_email_verification.sql` is taken; the next
-  free number is **`V8`**. To run `main` again locally, reset the database volume
-  ([docs/demo.md](docs/demo.md)).
+- **Migrations are allowed on `demo`.** `V8__road_owners.sql` (road owners, Trafikverket routing)
+  is taken; **Lenson's login starts at `V9`**, and later migrations take the next free number after
+  that. To run `main` again locally, reset the database volume ([docs/demo.md](docs/demo.md)).
 - **Login must reuse `se.kommunfix.verification` for email codes** (`VerificationService.sendCode`
   and `confirm`) instead of building its own, and mark a logged-in user's verified address on the
   case with `Case.markReporterVerified()`.
@@ -71,7 +71,7 @@ and `geo` do not exist yet. Create them test-first as features arrive.
 | Test mailbox | `docker-compose.yml` → `maildev` | `maildev/maildev`, SMTP 1025, web UI <http://localhost:1080>; never relays. Integration tests run the same image (Testcontainers, tag read from `docker-compose.yml`). |
 | CI | `.github/workflows/ci.yml` | `./mvnw verify` from the repo root; frontend job always runs lint, test and build. |
 
-Endpoints today: `GET /api/health` → `{"status":"ok"}`, `POST /api/cases`, `GET /api/cases/{id}`, `POST /api/cases/{id}/submit` and `GET /api/cases/{id}/events` (create/read a case, approve it, read its history; every case gets the municipality at its position and a position in no municipality is 400; a background job in `cases` delivers approved cases, addressed to the case's municipality, by email to the MailDev test mailbox (`NOTIFICATION_SENDER=email`) or to a simulated recipient, with automatic retries (a permanent error goes straight to `NEEDS_ATTENTION`) and deletes drafts not submitted within 24 hours, see [docs/case-lifecycle.md](docs/case-lifecycle.md); tables `cases` and `case_events`; documented in [docs/api-cases.md](docs/api-cases.md)), `POST /api/images/analyze` (upload → EXIF/GPS metadata → private storage; documented in [docs/api-images.md](docs/api-images.md)), `GET /api/images/{objectKey}` (streams the stored JPEG from Garage through the backend; not protected until login exists, see [docs/security.md](docs/security.md)), and `POST /api/municipalities/lookup` (position → municipality code and name, table `municipalities`; answers 404 everywhere until boundary data is added; documented in [docs/api-municipalities.md](docs/api-municipalities.md)).
+Endpoints today: `GET /api/health` → `{"status":"ok"}`, `POST /api/cases`, `GET /api/cases/{id}`, `POST /api/cases/{id}/submit` and `GET /api/cases/{id}/events` (create/read a case, approve it, read its history; every case gets the municipality at its position and a position in no municipality is 400; a background job in `cases` delivers approved cases, addressed to the case's municipality, by email to the MailDev test mailbox (`NOTIFICATION_SENDER=email`) or to a simulated recipient, with automatic retries (a permanent error goes straight to `NEEDS_ATTENTION`) and deletes drafts not submitted within 24 hours, see [docs/case-lifecycle.md](docs/case-lifecycle.md); tables `cases` and `case_events`; documented in [docs/api-cases.md](docs/api-cases.md)), `POST /api/images/analyze` (upload → EXIF/GPS metadata → private storage; documented in [docs/api-images.md](docs/api-images.md)), `GET /api/images/{objectKey}` (streams the stored JPEG from Garage through the backend; not protected until login exists, see [docs/security.md](docs/security.md)), `POST /api/recipients/lookup` (position and category → who a case would go to: Trafikverket for a road case on a state road, else the municipality; table `road_segments` from NVDB; documented in [docs/api-road-owners.md](docs/api-road-owners.md)), and `POST /api/municipalities/lookup` (position → municipality code and name, table `municipalities`; answers 404 everywhere until boundary data is added; documented in [docs/api-municipalities.md](docs/api-municipalities.md)).
 
 ## 3. Development workflow: TDD (Red → Green → Refactor)
 
@@ -242,7 +242,7 @@ even when all checks are green.
 
 | Area (role) | Owns |
 |-------------|------|
-| Backend / business logic | `se.kommunfix.user`, `.cases`, `.municipality`, `.notification`, `.health`, DB schema/migrations, municipality boundary data |
+| Backend / business logic | `se.kommunfix.user`, `.cases`, `.municipality`, `.road`, `.notification`, `.health`, DB schema/migrations, municipality boundary data, road owner data |
 | Frontend / GeoData | `frontend/`, `se.kommunfix.geo` |
 | AI / integration / CI/CD | `se.kommunfix.ai`, `.metadata`, `.storage`, `.ratelimit`, `.github/`, build config (`pom.xml`, quality gates), `docker-compose.yml`, `infra/` |
 

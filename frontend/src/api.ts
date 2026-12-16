@@ -1,4 +1,6 @@
-// The backend API: docs/api-images.md and docs/api-municipalities.md.
+// The backend API: docs/api-images.md, docs/api-municipalities.md and docs/api-cases.md.
+import { isRecipient } from "./recipient";
+import type { Recipient } from "./recipient";
 
 export type Position = { latitude: number; longitude: number };
 export type DevicePosition = Position & { accuracyMeters: number };
@@ -103,4 +105,25 @@ export async function findMunicipality(
   if (status === 404 && body) return null;
   if (!ok || !body) throw new ApiError(SERVER, true);
   return (body as { name: string }).name;
+}
+
+/**
+ * Who a case with this category at this position goes to (docs/api-cases.md). Null if it cannot be
+ * told, for any reason: the municipality is then shown, as without road data.
+ */
+export async function findRecipient(
+  { latitude, longitude }: Position,
+  category: string,
+  signal: AbortSignal,
+): Promise<Recipient | null> {
+  try {
+    const { ok, body } = await post("/api/recipients/lookup", {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ latitude, longitude, category }),
+      signal,
+    });
+    return ok && isRecipient(body) ? body : null;
+  } catch {
+    return null;
+  }
 }

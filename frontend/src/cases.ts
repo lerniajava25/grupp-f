@@ -1,6 +1,7 @@
 // The case API: docs/api-cases.md. Messages for the user are Swedish and never contain the
 // server's detail or its JSON.
 import { ApiError, OFFLINE, SERVER, TOO_MANY } from "./api";
+import type { Recipient } from "./recipient";
 
 /** Who reports the case. Phone and address are optional: blank means not given. */
 export type Reporter = {
@@ -29,21 +30,26 @@ export type Case = Omit<CaseDraft, "reporter"> & {
   status: CaseStatus;
   createdAt: string;
   municipality: { code: string; name: string } | null;
+  /** Who it is sent to: Trafikverket for a road case on a state road, else the municipality. */
+  recipient?: Recipient | null;
 };
 
 /** After these nothing more happens by itself, so there is nothing more to wait for. */
 export const FINAL_STATUSES: ReadonlySet<CaseStatus> = new Set(["SENT", "NEEDS_ATTENTION"]);
 
-// "What each status means to the user" in docs/api-cases.md.
-const STATUS_TEXTS: Record<CaseStatus, string> = {
-  DRAFT: "Inte skickat än",
-  SUBMITTED: "Mottaget",
-  DELIVERY_FAILED: "Mottaget. Leveransen till kommunen dröjer, och vi försöker igen automatiskt.",
-  SENT: "Skickat till kommunen",
-  NEEDS_ATTENTION: "Mottaget. Vi hanterar leveransen manuellt.",
+// "What each status means to the user" in docs/api-cases.md, for the recipient ("kommunen").
+const STATUS_TEXTS: Record<CaseStatus, (recipient: string) => string> = {
+  DRAFT: () => "Inte skickat än",
+  SUBMITTED: () => "Mottaget",
+  DELIVERY_FAILED: (recipient) =>
+    `Mottaget. Leveransen till ${recipient} dröjer, och vi försöker igen automatiskt.`,
+  SENT: (recipient) => `Skickat till ${recipient}`,
+  NEEDS_ATTENTION: () => "Mottaget. Vi hanterar leveransen manuellt.",
 };
 
-export const statusText = (status: CaseStatus) => STATUS_TEXTS[status];
+/** The status for the user; a case on a state road is sent to Trafikverket, not the municipality. */
+export const statusText = (status: CaseStatus, toTrafikverket = false) =>
+  STATUS_TEXTS[status](toTrafikverket ? "Trafikverket" : "kommunen");
 
 const NO_MUNICIPALITY =
   "Platsen ligger inte i någon svensk kommun. Välj en plats i Sverige eller i svenska kustvatten.";

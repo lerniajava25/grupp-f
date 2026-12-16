@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FINAL_STATUSES, getCase, statusText } from "./cases";
 import type { Case } from "./cases";
+import { PRIVATE_ROAD_NOTE, recipientLabel } from "./recipient";
 
 const POLL_MS = 5000;
 
@@ -33,17 +34,21 @@ export default function Receipt({ initial }: { initial: Case }) {
     };
   }, [initial]);
 
+  const recipient = current.recipient;
+  const toTrafikverket = recipient?.roadOwner === "STATE";
+
   return (
     <section className="card receipt">
       <h1>Tack! Din felanmälan är mottagen</h1>
       <dl>
         <dt>Ärendenummer</dt>
         <dd className="case-id">{current.id}</dd>
-        <dt>Kommun</dt>
-        <dd>{current.municipality?.name ?? "Okänd"}</dd>
+        <dt>Skickas till</dt>
+        <dd>{recipient ? recipientLabel(recipient) : (current.municipality?.name ?? "Okänd")}</dd>
         <dt>Status</dt>
-        <dd role="status">{statusText(current.status)}</dd>
+        <dd role="status">{statusText(current.status, toTrafikverket)}</dd>
       </dl>
+      {recipient?.roadOwner === "PRIVATE" && <p className="hint">{PRIVATE_ROAD_NOTE}</p>}
       {stale && (
         <p className="hint">Kunde inte hämta den senaste statusen. Vi försöker igen strax.</p>
       )}

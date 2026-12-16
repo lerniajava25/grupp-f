@@ -10,7 +10,8 @@ design, not code. Paths are relative to `backend/src/main/java/se/kommunfix/`.
 submit ──▶ SUBMITTED ──background job──▶ CaseMessages.of(case) ──▶ CaseSender.send(message)
                                               │                         │
                               recipient = the municipality's      simulated: nothing is sent
-                              contactEmail from the registry      email: RecipientGuard ──▶ SMTP (MailDev)
+                              contactEmail from the registry,     email: RecipientGuard ──▶ SMTP (MailDev)
+                              or Trafikverket (state road)
 ```
 
 - **One interface.** `notification/CaseSender.java` has one method, `send(CaseMessage)`. It either
@@ -18,8 +19,8 @@ submit ──▶ SUBMITTED ──background job──▶ CaseMessages.of(case) �
   to `NEEDS_ATTENTION`); any other exception keeps the normal retries
   ([case-lifecycle.md](case-lifecycle.md)). The case package only knows this interface.
 - **One message.** `notification/CaseMessage.java` holds what a municipality gets: the
-  municipality's address and name, title, category, description, position, image key, time, and
-  the reporter (`CaseReporter`). It is built by `cases/CaseMessages.java`. `toString()` shows the
+  recipient's address and name, the municipality's name, title, category, description, position,
+  image key, time, the reporter (`CaseReporter`), and for a road case the road's owner and number. It is built by `cases/CaseMessages.java`. `toString()` shows the
   case id only.
 - **One sender for every municipality.** `kommunfix.notification.sender` (`NOTIFICATION_SENDER`)
   chooses the implementation for the whole backend:
@@ -32,6 +33,10 @@ submit ──▶ SUBMITTED ──background job──▶ CaseMessages.of(case) �
   (V3) and `notification/RecipientGuard.java` in the email sender, which refuses any other address
   as a permanent error. Locally the SMTP server is **MailDev** (`docker-compose.yml`), which keeps
   every mail and relays none; `EmailDeliveryIntegrationTest` reads the mail back from a real MailDev.
+- **Road cases on state roads go to Trafikverket.** For a road category with a state road within
+  25 m, the recipient is `trafikverket@kommunfix.example` instead of the municipality
+  (`Case.getRecipientAddress`, decided when the case is created). It is the same email sender and
+  the same `RecipientGuard`. Rules and data: [api-road-owners.md](api-road-owners.md).
 - **Code mails are separate.** The reporter's verification code (`verification/`) goes to the
   reporter's own address through the same SMTP server, not through `CaseSender`, and
   `RecipientGuard` does not apply to it ([security.md](security.md#email-verification)).
@@ -51,7 +56,7 @@ CaseDeliveryService ──▶ RoutingCaseSender ──▶ the municipality's cha
 
 | Step | What | Where |
 |------|------|-------|
-| 1. Store the choice | A new migration adds the channel to `municipalities` (e.g. `delivery_channel varchar(16) NOT NULL DEFAULT 'EMAIL'` with a CHECK of the allowed values) and whatever settings a channel needs that are not secret (an endpoint URL, a form id). Secrets (API keys) never go in the database: they live in `.env` and are looked up by municipality code. | `backend/src/main/resources/db/migration/V8+` (number per AGENTS.md), `municipality/Municipality.java` |
+| 1. Store the choice | A new migration adds the channel to `municipalities` (e.g. `delivery_channel varchar(16) NOT NULL DEFAULT 'EMAIL'` with a CHECK of the allowed values) and whatever settings a channel needs that are not secret (an endpoint URL, a form id). Secrets (API keys) never go in the database: they live in `.env` and are looked up by municipality code. | `backend/src/main/resources/db/migration/V9+` (V8 is road owners; number per AGENTS.md), `municipality/Municipality.java` |
 | 2. Carry it in the message | `CaseMessage` gets the municipality code and its channel, so `notification` still never needs the case or municipality classes. | `cases/CaseMessages.java`, `notification/CaseMessage.java` |
 | 3. One sender per channel | Each channel is a `CaseSender`: `send` delivers or throws, and sorts its errors the same way as email (a 4xx/5xx answer that retrying cannot fix is `PermanentDeliveryFailureException`, a timeout or a 5xx from an overloaded service is temporary). `maxSendTime()` covers its timeouts, so the lease check at startup still holds. | `notification/` |
 | 4. Route | A `RoutingCaseSender` is the one `CaseSender` bean: it picks the sender by the message's channel and falls back to email. Its `maxSendTime()` is the largest of its senders'. `CaseDeliveryService` does not change. | `notification/NotificationConfiguration.java` |

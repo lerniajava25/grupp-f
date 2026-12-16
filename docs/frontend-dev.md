@@ -23,6 +23,7 @@ port 8080, so keep `BACKEND_PORT=8080` in `.env`. To change the port 8081, set `
 - **Images:** [api-images.md](api-images.md) (upload, AI suggestion, show a stored image)
 - **Cases:** [api-cases.md](api-cases.md)
 - **Municipalities:** [api-municipalities.md](api-municipalities.md)
+- **Road owners (Trafikverket):** [api-road-owners.md](api-road-owners.md)
 
 ## Good to know
 
