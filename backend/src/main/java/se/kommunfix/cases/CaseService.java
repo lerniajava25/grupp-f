@@ -1,13 +1,18 @@
 package se.kommunfix.cases;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.kommunfix.ai.Category;
 import se.kommunfix.municipality.Municipality;
 import se.kommunfix.municipality.MunicipalityService;
+import se.kommunfix.road.Road;
+import se.kommunfix.road.RoadLookup;
 
 /**
  * Creates and reads cases. The only class that uses {@link CaseRepository}; the controller talks to
@@ -16,12 +21,34 @@ import se.kommunfix.municipality.MunicipalityService;
 @Service
 public class CaseService {
 
+    /**
+     * Categories about roads: only these look for the road at the position, and on a state road
+     * they go to Trafikverket (docs/api-road-owners.md). Every other category goes to the
+     * municipality.
+     */
+    static final Set<Category> ROAD_CATEGORIES =
+            Set.copyOf(
+                    EnumSet.of(
+                            Category.STREETS,
+                            Category.STREET_LIGHTING,
+                            Category.SIGNS,
+                            Category.SNOW));
+
     private final CaseRepository repository;
     private final MunicipalityService municipalities;
+    private final RoadLookup roads;
 
-    public CaseService(CaseRepository repository, MunicipalityService municipalities) {
+    @Autowired
+    public CaseService(
+            CaseRepository repository, MunicipalityService municipalities, RoadLookup roads) {
         this.repository = repository;
         this.municipalities = municipalities;
+        this.roads = roads;
+    }
+
+    /** Without road data: every case goes to its municipality. */
+    public CaseService(CaseRepository repository, MunicipalityService municipalities) {
+        this(repository, municipalities, (latitude, longitude) -> Optional.empty());
     }
 
     /**
@@ -39,17 +66,41 @@ public class CaseService {
                         .findAt(request.latitude(), request.longitude())
                         .orElseThrow(
                                 () -> new PositionOutsideMunicipalityException(category.isEmpty()));
+        Category known = category.orElseThrow(UnknownCategoryException::new);
         Case newCase =
                 new Case(
                         request.title(),
                         request.description(),
-                        category.orElseThrow(UnknownCategoryException::new),
+                        known,
                         request.latitude(),
                         request.longitude(),
                         UUID.fromString(request.imageKey()),
                         municipality,
-                        reporter(request.reporter()));
+                        reporter(request.reporter()),
+                        roadAt(known, request.latitude(), request.longitude()));
         return CaseResponse.from(repository.save(newCase));
+    }
+
+    /**
+     * Who a case with this category at this position would be sent to, without creating it.
+     *
+     * @throws PositionOutsideMunicipalityException if no municipality covers the position
+     */
+    @Transactional(readOnly = true)
+    public RecipientResponse recipient(double latitude, double longitude, Category category) {
+        Municipality municipality =
+                municipalities
+                        .findAt(latitude, longitude)
+                        .orElseThrow(() -> new PositionOutsideMunicipalityException(false));
+        return RecipientResponse.of(municipality.getName(), roadAt(category, latitude, longitude));
+    }
+
+    /** The road within 25 m for a road category; null for other categories or no road. */
+    private Road roadAt(Category category, double latitude, double longitude) {
+        if (!ROAD_CATEGORIES.contains(category)) {
+            return null;
+        }
+        return roads.findNear(latitude, longitude).orElse(null);
     }
 
     /** The reporter as stored: trimmed, and a blank phone or address is missing. */

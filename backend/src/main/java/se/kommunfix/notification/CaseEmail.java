@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * What the municipality reads about a case: a plain-text email (never HTML, so nothing in a case
@@ -17,6 +18,12 @@ import java.util.Locale;
 record CaseEmail(String subject, String body, String messageId, String attachmentName) {
 
     private static final ZoneId SWEDEN = ZoneId.of("Europe/Stockholm");
+    private static final String PRIVATE = "PRIVATE";
+    private static final Map<String, String> OWNERS =
+            Map.of("STATE", "statlig (Trafikverket)", "MUNICIPAL", "kommunal", PRIVATE, "enskild");
+    private static final String PRIVATE_ROAD_NOTE =
+            "Obs! Vägen sköts av en enskild väghållare (till exempel en vägförening), inte av"
+                    + " kommunen. Ärendet skickas ändå till er, så att ni kan hänvisa det vidare.";
     private static final DateTimeFormatter REPORTED =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT).withZone(SWEDEN);
 
@@ -24,13 +31,20 @@ record CaseEmail(String subject, String body, String messageId, String attachmen
         String latitude = coordinate(message.latitude());
         String longitude = coordinate(message.longitude());
         List<String> lines = new ArrayList<>();
+        lines.add("Ett nytt ärende från KommunFix.");
+        lines.add("");
+        if (PRIVATE.equals(message.roadOwner())) {
+            Collections.addAll(lines, PRIVATE_ROAD_NOTE, "");
+        }
+        Collections.addAll(lines, "Rubrik: " + message.title(), "Kategori: " + message.category());
+        if (message.recipientName() != null
+                && !message.recipientName().equals(message.municipalityName())) {
+            lines.add("Mottagare: " + message.recipientName());
+        }
+        lines.add("Kommun: " + message.municipalityName());
+        road(lines, message);
         Collections.addAll(
                 lines,
-                "Ett nytt ärende från KommunFix.",
-                "",
-                "Rubrik: " + message.title(),
-                "Kategori: " + message.category(),
-                "Kommun: " + message.municipalityName(),
                 "",
                 "Beskrivning:",
                 message.description(),
@@ -62,6 +76,20 @@ record CaseEmail(String subject, String body, String messageId, String attachmen
                 body,
                 "<case-" + message.caseId() + "@" + messageIdDomain + ">",
                 "arende-" + message.caseId() + ".jpg");
+    }
+
+    /**
+     * The road at the position (docs/api-road-owners.md), only if the case is about one: its number
+     * and who maintains it. Nothing for other cases, so their email is unchanged.
+     */
+    private static void road(List<String> lines, CaseMessage message) {
+        if (message.roadNumber() != null) {
+            lines.add("Väg: " + message.roadNumber());
+        }
+        String owner = message.roadOwner() == null ? null : OWNERS.get(message.roadOwner());
+        if (owner != null) {
+            lines.add("Väghållare: " + owner);
+        }
     }
 
     /**

@@ -12,11 +12,12 @@ Implementation: `se.kommunfix.cases` (`CaseController` → `CaseService`, `CaseS
 → `CaseSubmissionService` → `CaseRepository`; the background job `CaseJobs` → `CaseDeliveryService`
 and `DraftCleanupService`), stored in the PostgreSQL tables `cases` (Flyway migrations
 `V1__create_cases.sql`, `V4__background_delivery.sql`, `V6__case_municipality.sql`,
-`V7__reporter_and_email_verification.sql`) and
+`V7__reporter_and_email_verification.sql`, `V8__road_owners.sql`) and
 `case_events` (`V2__create_case_events.sql`). Every new case belongs to the **municipality at its
 position**, found in the municipality registry (`se.kommunfix.municipality`,
 [api-municipalities.md](api-municipalities.md)), and is sent to that municipality's contact
-address. Sending goes through the `CaseSender` interface in `se.kommunfix.notification`; today the
+address, except **a road case on a state road, which goes to Trafikverket**
+([api-road-owners.md](api-road-owners.md)): see [the recipient](#the-recipient). Sending goes through the `CaseSender` interface in `se.kommunfix.notification`; today the
 only implementation is a [simulated recipient](#the-simulated-recipient).
 
 ## Status flow
@@ -57,9 +58,12 @@ to do anything, and there is nothing to press.
 | `status` | For the user | Suggested text |
 |----------|--------------|----------------|
 | `DRAFT` | Not sent yet; the user still has to approve it. | (the approve step) |
-| `SUBMITTED` | Received; on its way to the municipality. | Mottaget |
+| `SUBMITTED` | Received; on its way to the recipient. | Mottaget |
 | `DELIVERY_FAILED` | Received; delivery is delayed and retried automatically. | Mottaget. Leveransen till kommunen dröjer, och vi försöker igen automatiskt. |
-| `SENT` | Delivered to the municipality. | Skickat till kommunen |
+| `SENT` | Delivered to the recipient. | Skickat till kommunen |
+
+For a case to Trafikverket (`recipient.roadOwner` is `STATE`), say "Trafikverket" instead of
+"kommunen".
 | `NEEDS_ATTENTION` | Received; staff handle the delivery by hand. | Mottaget. Vi hanterar leveransen manuellt. |
 
 ## `POST /api/cases`
@@ -106,7 +110,7 @@ Creates a new case. A new case always has status `DRAFT`.
 Leading and trailing spaces in the reporter's fields are removed. The reporter is **never in a
 response**: not in the case object, not in a problem, not in the history.
 
-`id`, `status`, `createdAt` and `municipality` are set by the backend; so is whether the reporter's
+`id`, `status`, `createdAt`, `municipality` and `recipient` are set by the backend; so is whether the reporter's
 address is confirmed (a client cannot claim it). If the client sends them,
 they are ignored.
 
@@ -115,6 +119,16 @@ they are ignored.
 municipality (a report from a pier, jetty, beach or buoy gets a recipient). A position in no
 municipality (abroad, or the open sea outside the territorial sea) is refused with
 [400 naming `latitude` and `longitude`](#position-in-no-municipality) and nothing is stored.
+
+### The recipient
+
+**For a road category** (`Gator och vägar`, `Gatubelysning`, `Skyltar och trafiksignaler`,
+`Snö och halka`) the backend finds the nearest road within 25 m in NVDB's data (only Göteborg and
+Härryda for now) and stores its owner and number on the case. On a **state road** the case goes
+to **Trafikverket**; on a municipal or private road, with no road within 25 m, or for any other
+category, it goes to the municipality. The rules and the data: [api-road-owners.md](api-road-owners.md).
+The answer is in `recipient` ([the case object](#the-case-object)), and can be asked before the
+case is created with [`POST /api/recipients/lookup`](#post-apirecipientslookup).
 
 ### Response `201 Created`
 
@@ -202,6 +216,33 @@ The case's history, oldest first: one row when it was created and one for every 
 `occurredAt` is an ISO-8601 instant in UTC, microsecond precision. `404` for an unknown id, `400`
 for an id that is not a UUID.
 
+## `POST /api/recipients/lookup`
+
+Who a case with this category at this position would be sent to, **before** it is created, so the
+page can show it next to "Skicka". Public and read-only, stores nothing, logs nothing. The position
+is in the body, never in the URL.
+
+```json
+{ "latitude": 57.67463, "longitude": 12.35046, "category": "Gator och vägar" }
+```
+
+`latitude` and `longitude` follow the rules of a case; `category` is a Swedish category name (or
+the enum name, like `STREETS`).
+
+`200 OK`:
+
+```json
+{ "name": "Trafikverket", "roadOwner": "STATE", "roadNumber": "40" }
+```
+
+The same object as `recipient` in [the case object](#the-case-object). The case gets the same
+recipient when it is created with the same position and category.
+
+| Status | `title` | When |
+|--------|---------|------|
+| 400 | `Ogiltig begäran` | A field is missing or invalid, or the body is not JSON. `fields` names the invalid fields, sorted (`category`, `latitude`, `longitude`). |
+| 404 | `Ingen kommun på platsen` | No municipality covers the position. |
+
 ## The case object
 
 ```json
@@ -215,7 +256,8 @@ for an id that is not a UUID.
   "imageKey": "00000000-0000-4000-8000-000000000001",
   "status": "DRAFT",
   "createdAt": "2026-12-05T22:25:20.191077Z",
-  "municipality": { "code": "1480", "name": "Göteborg" }
+  "municipality": { "code": "1480", "name": "Göteborg" },
+  "recipient": { "name": "Göteborg", "roadOwner": null, "roadNumber": null }
 }
 ```
 
@@ -228,7 +270,8 @@ for an id that is not a UUID.
 | `imageKey` | string (UUID) | Key of the image in private storage. |
 | `status` | string | `DRAFT`, `SUBMITTED`, `DELIVERY_FAILED`, `SENT` or `NEEDS_ATTENTION` (see [status flow](#status-flow)). |
 | `createdAt` | string | ISO-8601 instant in UTC, microsecond precision. |
-| `municipality` | object | The municipality the case is sent to: `code` (four-digit kommunkod) and `name`, so the page can say e.g. "Skickas till Göteborgs kommun". Never its contact address. `null` only for a case created before migration V6 at a position in no municipality. |
+| `municipality` | object | The municipality at the position: `code` (four-digit kommunkod) and `name`. Never its contact address. `null` only for a case created before migration V6 at a position in no municipality. |
+| `recipient` | object | Who the case is sent to, so the page can say e.g. "Skickas till Trafikverket (väg 40)". `name`: `"Trafikverket"` or the municipality's name. `roadOwner`: `STATE`, `MUNICIPAL`, `PRIVATE`, or `null` if the case is not about a road, there is no road within 25 m or the owner is unknown. `roadNumber`: e.g. `"40"`, `"E6.20"`, `"27/40"`, or `null`. Never an address. `null` only when `municipality` is. See [the recipient](#the-recipient). |
 
 ## Errors
 
@@ -409,6 +452,11 @@ those got the municipality at their position, and one at a position in no munici
 Such a case cannot be delivered: the background job moves it to `NEEDS_ATTENTION`
 ([case-lifecycle.md](case-lifecycle.md)).
 
+V8 (`V8__road_owners.sql`) added `road_owner` (`STATE`, `MUNICIPAL` or `PRIVATE`, checked by the
+database) and `road_number`: the road at the position, for a road category, found when the case
+was created; both empty otherwise, and for every case created before V8. V8 also added the table
+`road_segments` ([api-road-owners.md](api-road-owners.md#storage)).
+
 V7 (`V7__reporter_and_email_verification.sql`) added the reporter: `reporter_first_name`,
 `reporter_last_name`, `reporter_email`, `reporter_phone`, `reporter_address` and
 `reporter_verified_at` (when the address was confirmed). They are empty only for a case created
@@ -422,7 +470,9 @@ expires, failed attempts and when it was used), owned by `se.kommunfix.verificat
 
 Each case is addressed to its municipality's contact address from the registry; today every one is
 a placeholder (`kommun-1480@kommunfix.example`), and the database refuses real addresses
-([api-municipalities.md](api-municipalities.md#storage)). `NOTIFICATION_SENDER` chooses the sender:
+([api-municipalities.md](api-municipalities.md#storage)). A road case on a state road is addressed to
+Trafikverket's placeholder `trafikverket@kommunfix.example` instead
+([api-road-owners.md](api-road-owners.md)); its email also names the road and its owner. `NOTIFICATION_SENDER` chooses the sender:
 
 | Property | Environment variable | Default |
 |----------|---------------------|---------|

@@ -3,7 +3,10 @@ package se.kommunfix.cases;
 import se.kommunfix.notification.CaseMessage;
 import se.kommunfix.notification.CaseReporter;
 
-/** Builds what the recipient gets about a case. Only for a case with a municipality. */
+/**
+ * Builds what the recipient gets about a case: the municipality, or Trafikverket for a road case on
+ * a state road. Only for a case with a municipality.
+ */
 final class CaseMessages {
 
     private CaseMessages() {}
@@ -11,7 +14,7 @@ final class CaseMessages {
     static CaseMessage of(Case reported) {
         return new CaseMessage(
                 reported.getId(),
-                reported.getMunicipality().getContactEmail(),
+                reported.getRecipientAddress(),
                 reported.getMunicipality().getName(),
                 reported.getTitle(),
                 reported.getCategory().displayName(),
@@ -20,7 +23,10 @@ final class CaseMessages {
                 reported.getLongitude(),
                 reported.getImageKey(),
                 reported.getCreatedAt(),
-                reporter(reported.getReporter()));
+                reporter(reported.getReporter()),
+                reported.getRecipientName(),
+                reported.getRoadOwner() == null ? null : reported.getRoadOwner().name(),
+                reported.getRoadNumber());
     }
 
     private static CaseReporter reporter(Reporter reporter) {

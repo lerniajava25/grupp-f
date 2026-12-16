@@ -1,7 +1,9 @@
 import { useRef, useState } from "react";
 import type { ChangeEvent } from "react";
-import { analyzeImage, ApiError, findMunicipality } from "./api";
+import { analyzeImage, ApiError, findMunicipality, findRecipient } from "./api";
 import type { Analysis, DevicePosition, Position } from "./api";
+import { isRoadCategory, PRIVATE_ROAD_NOTE, recipientLabel } from "./recipient";
+import type { Recipient } from "./recipient";
 import type { Case, CaseDraft, Reporter } from "./cases";
 import { formatDateTime } from "./format";
 import { devicePosition } from "./geolocation";
@@ -83,6 +85,9 @@ function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter 
   const [reporter, setReporter] = useState<Reporter>(initialReporter);
   const latestUpload = useLatest();
   const latestLookup = useLatest();
+  // Only for road categories: Trafikverket on a state road (docs/api-road-owners.md).
+  const [roadRecipient, setRoadRecipient] = useState<Recipient | null>(null);
+  const latestRecipient = useLatest();
 
   const busy = upload.step === "locating" || upload.step === "analyzing";
   const analysis = upload.step === "done" ? upload.analysis : null;
@@ -98,11 +103,26 @@ function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter 
     setMapOpen(false);
     setMunicipality({ step: "idle" });
     setSent(null);
+    latestRecipient(false);
+    setRoadRecipient(null);
   }
 
   function setField(event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) {
     const { id, value } = event.target;
     setFields((current) => ({ ...current, [id]: value }));
+    if (id === "category" && place) void lookUpRecipient(place.position, value);
+  }
+
+  /** Who a road case goes to; for other categories the municipality, without asking. */
+  async function lookUpRecipient(position: Position, category: string) {
+    setRoadRecipient(null);
+    if (!isRoadCategory(category)) {
+      latestRecipient(false);
+      return;
+    }
+    const signal = latestRecipient();
+    const found = await findRecipient(position, category, signal);
+    if (!signal.aborted) setRoadRecipient(found);
   }
 
   async function lookUp(position: Position) {
@@ -118,9 +138,10 @@ function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter 
     }
   }
 
-  function choosePlace(position: Position, source: string) {
+  function choosePlace(position: Position, source: string, category = fields.category) {
     setPlace({ position, source });
     void lookUp(position);
+    void lookUpRecipient(position, category);
   }
 
   function showAnalysis(result: Analysis) {
@@ -134,7 +155,7 @@ function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter 
     });
     if (location.latitude !== null && location.longitude !== null) {
       const position = { latitude: location.latitude, longitude: location.longitude };
-      choosePlace(position, sourceText(location));
+      choosePlace(position, sourceText(location), suggestion?.category ?? "");
     } else {
       setMapOpen(true);
     }
@@ -379,10 +400,17 @@ function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter 
               {municipality.step === "found" && (
                 <>
                   <p className="recipient">
-                    <strong>{municipality.name}</strong> <span className="badge">Testadress</span>
+                    <strong>
+                      {roadRecipient ? recipientLabel(roadRecipient) : municipality.name}
+                    </strong>{" "}
+                    <span className="badge">Testadress</span>
                   </p>
+                  {roadRecipient?.roadOwner === "PRIVATE" && (
+                    <p className="hint">{PRIVATE_ROAD_NOTE}</p>
+                  )}
                   <p className="hint">
-                    Det här är en demo. Ärendet går till en testbrevlåda, inte till kommunen.
+                    Det här är en demo. Ärendet går till en testbrevlåda, inte till{" "}
+                    {roadRecipient?.roadOwner === "STATE" ? "Trafikverket" : "kommunen"}.
                   </p>
                 </>
               )}
