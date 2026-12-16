@@ -113,6 +113,9 @@ Files: `cases/CaseDeliveryService.java` (`giveUp`), `notification/PermanentDeliv
 
 ### Real email to a test mailbox — BUILT
 
+How the sender is chosen, and how a municipality-specific channel (e-service, API) would be added
+next to email: [municipality-channels.md](municipality-channels.md).
+
 `kommunfix.notification.sender` (`NOTIFICATION_SENDER`) chooses the sender: `simulated` (the default in `application.properties`, and pinned in the test configuration) or `email` (the local default through `.env.example` and `docker-compose.yml`).
 The email sender sends a plain-text email in Swedish (title, category, municipality, description, position with an OpenStreetMap link, report time, case id) with the stored JPEG attached (`arende-<id>.jpg`), `Message-ID: <case-<id>@kommunfix.example>` and `Auto-Submitted: auto-generated`.
 It goes to **MailDev** (`docker-compose.yml`, web UI <http://localhost:1080>), which keeps mails in memory and never relays them.

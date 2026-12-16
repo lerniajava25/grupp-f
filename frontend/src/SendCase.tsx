@@ -118,33 +118,35 @@ export default function SendCase({
         />
         {newCodeSent && !failure && <p className="hint">En ny kod är skickad.</p>}
         {error}
-        <button
-          type="button"
-          className="button primary send"
-          disabled={sending || !SIX_DIGITS.test(code)}
-          onClick={() => void confirm(id)}
-        >
-          {sending ? "Skickar…" : "Bekräfta och skicka"}
-        </button>
-        <button
-          type="button"
-          className="button"
-          disabled={sending}
-          onClick={() => void sendNewCode(id)}
-        >
-          Skicka en ny kod
-        </button>
-        <button
-          type="button"
-          className="button"
-          disabled={sending}
-          onClick={() => {
-            setCodeFor(null);
-            setFailure(null);
-          }}
-        >
-          Ändra uppgifter
-        </button>
+        <div className="actions">
+          <button
+            type="button"
+            className="button primary send"
+            disabled={sending || !SIX_DIGITS.test(code)}
+            onClick={() => void confirm(id)}
+          >
+            {sending ? "Skickar…" : "Bekräfta och skicka"}
+          </button>
+          <button
+            type="button"
+            className="button"
+            disabled={sending}
+            onClick={() => void sendNewCode(id)}
+          >
+            Skicka en ny kod
+          </button>
+          <button
+            type="button"
+            className="button"
+            disabled={sending}
+            onClick={() => {
+              setCodeFor(null);
+              setFailure(null);
+            }}
+          >
+            Ändra uppgifter
+          </button>
+        </div>
       </section>
     );
   }
