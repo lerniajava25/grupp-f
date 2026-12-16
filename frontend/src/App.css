@@ -166,6 +166,23 @@ input[type="datetime-local"] {
   font-size: 1.125rem;
 }
 
+/* A stack of buttons, e.g. the code step's: a clear gap between them and to what is above. */
+.actions {
+  display: grid;
+  gap: var(--space-m);
+  margin-top: var(--space-xl);
+}
+
+/* "Skapa en ny felanmälan" is a separate action, not one more step of the report. */
+.new-report {
+  margin-top: var(--space-2xl);
+}
+
+/* The form's grid already adds --space-l: the same 2xl in all. */
+form > .new-report {
+  margin-top: var(--space-l);
+}
+
 .button:disabled {
   cursor: not-allowed;
 }
@@ -281,7 +298,7 @@ textarea:focus-visible {
 }
 
 .receipt h1 {
-  margin-top: 0;
+  margin: 0 0 var(--space-l);
 }
 
 .receipt dl {
