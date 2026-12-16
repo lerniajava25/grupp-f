@@ -10,6 +10,13 @@
   --notice: #fff4d6;
   --error: #fde8e6;
   --error-text: #8f1d14;
+  /* Spacing: the sizes the cards already use, plus 2xl to set a separate action apart. */
+  --space-xs: 0.375rem;
+  --space-s: 0.5rem;
+  --space-m: 0.75rem;
+  --space-l: 1rem;
+  --space-xl: 1.25rem;
+  --space-2xl: 2rem;
 }
 
 @media (prefers-color-scheme: dark) {

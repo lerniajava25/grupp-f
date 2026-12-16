@@ -8,6 +8,8 @@
 > ([docs/api-municipalities.md](docs/api-municipalities.md)). The registry holds Sweden's 290
 > municipalities with Lantmäteriet's borders; every new case gets the municipality at its position
 > and is addressed to it (placeholder addresses only, so nothing reaches a real municipality).
+> How delivery works, and how a municipality's own e-service or API would be added:
+> [docs/municipality-channels.md](docs/municipality-channels.md).
 
 ## The idea
 

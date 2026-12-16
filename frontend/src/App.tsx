@@ -207,7 +207,7 @@ function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter 
         {header}
         <main>
           <Receipt initial={sent} />
-          <button type="button" className="button" onClick={reset}>
+          <button type="button" className="button new-report" onClick={reset}>
             Skapa en ny felanmälan
           </button>
         </main>
@@ -407,7 +407,7 @@ function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter 
 
           <SendCase draft={draft} onSent={setSent} />
           {image && (
-            <button type="button" className="button" onClick={reset}>
+            <button type="button" className="button new-report" onClick={reset}>
               Skapa en ny felanmälan
             </button>
           )}
