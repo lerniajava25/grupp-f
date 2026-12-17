@@ -62,4 +62,7 @@ public interface CaseRepository extends JpaRepository<Case, UUID> {
 
     /** Whether a case other than {@code id} points to the same image. */
     boolean existsByImageKeyAndIdNot(UUID imageKey, UUID id);
+
+    /** Whether any case uses this image (se.kommunfix.image.ImageUse). */
+    boolean existsByImageKey(UUID imageKey);
 }

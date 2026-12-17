@@ -65,6 +65,19 @@ class ImageProblemHandler {
                 .build();
     }
 
+    /** "Kör AI igen" on an image that a case already uses: refused, and the image is kept. */
+    @ExceptionHandler(ImageInUseException.class)
+    ResponseEntity<ProblemDetail> inUse(ImageInUseException e, HttpServletRequest request) {
+        return ResponseEntity.of(
+                        problem(
+                                HttpStatus.CONFLICT,
+                                "Bilden hör redan till ett ärende",
+                                "The image already belongs to a case; its suggestion cannot be"
+                                        + " made again.",
+                                request))
+                .build();
+    }
+
     @ExceptionHandler(InvalidPositionException.class)
     ResponseEntity<ProblemDetail> invalidPosition(
             InvalidPositionException e, HttpServletRequest request) {

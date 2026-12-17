@@ -260,7 +260,8 @@ If either is `true`, on an upload or on [`POST /api/images/{objectKey}/suggestio
 
 - **On an upload**, the image is **never stored**. The AI looks at it before storage, so nothing is
   written to Garage.
-- **On "Kör AI igen"**, the **stored image is deleted** from Garage. It is the only object: the AI
+- **On "Kör AI igen"**, the **stored image is deleted** from Garage (never the image of a case:
+  that retry is refused with `409` before the AI is asked). It is the only object: the AI
   copy is never stored, it is made again from the stored JPEG for each call.
 - **No case is created.** The answer is `422` problem+json with the title `Bilden visar en person
   eller en registreringsskylt`. The page says "Bilden visar en person eller en registreringsskylt. Ta
@@ -375,12 +376,15 @@ the place, the time or the reporter's details.
 |--------|---------|------|
 | 400 | `Ogiltig bildnyckel` | The key is not a canonical UUID. Storage is not asked. |
 | 404 | `Bilden finns inte` | No stored image with this key (e.g. already rejected and deleted). |
+| 409 | `Bilden hör redan till ett ärende` | A case already uses this image. Refused before the AI or storage is asked, and **the image is never deleted**. |
 | 422 | `Bilden visar en person eller en registreringsskylt` | The AI saw a recognisable face or a readable licence plate: the stored image **has been deleted** ([rejection](#images-with-a-person-or-a-licence-plate)). |
 | 429 | `För många försök, vänta en stund` | **Counts toward the same limit as uploads:** 20 a minute per client for both together. |
 | 503 | `Bildlagringen svarar inte` | Garage failed, also while deleting a rejected image (then no suggestion is returned). |
 
 Like `GET /api/images/{objectKey}`, anyone who knows the key may call it (no login yet,
-[security.md](security.md)).
+[security.md](security.md)). An image that a case already uses gets `409` (checked in the case
+table through `se.kommunfix.image.ImageUse`, implemented by `cases/CaseImageUse.java`), so a
+retry can never delete the image of a case.
 
 ## `GET /api/images/{objectKey}`
 
