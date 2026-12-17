@@ -708,3 +708,14 @@ form > .new-report {
 .login-first {
   margin-top: var(--kf-space-2);
 }
+
+/* Personal: why the last delivery failed, under the reason. */
+.staff-table__failure {
+  margin-top: var(--kf-space-2);
+}
+
+.staff-table__failure-label {
+  display: block;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}

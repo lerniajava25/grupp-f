@@ -112,6 +112,14 @@ public class Case {
     /** SHA-256 of the anonymous reporter's case key (column {@code key_hash}, migration V8). */
     private byte[] keyHash;
 
+    /**
+     * Why the last delivery failed (column {@code last_failure}, migration V11): a code, never
+     * text. Null if none has failed, and again once the case is sent or sent again by staff.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 32)
+    private FailureReason lastFailure;
+
     /** The history, oldest first. Saved together with the case (cascade). */
     @OneToMany(mappedBy = "reportedCase", cascade = CascadeType.ALL)
     @OrderBy("occurredAt ASC, id ASC")
@@ -348,6 +356,16 @@ public class Case {
         }
     }
 
+    /** Why the last delivery failed; null if none has, or the case was sent (again). */
+    public FailureReason getLastFailure() {
+        return lastFailure;
+    }
+
+    /** The delivery records why an attempt failed, or why it gave up. */
+    void noteFailure(FailureReason reason) {
+        this.lastFailure = reason;
+    }
+
     /** The history, oldest first. Read-only: events are only added by the methods below. */
     public List<CaseEvent> getEvents() {
         return List.copyOf(events);
@@ -367,6 +385,9 @@ public class Case {
         Instant at = now();
         status = next;
         events.add(new CaseEvent(this, next, at));
+        if (next == CaseStatus.SENT) {
+            lastFailure = null;
+        }
         if (next == CaseStatus.SUBMITTED) {
             nextAttemptAt = at;
         } else if (!isWaiting(next)) {
@@ -406,6 +427,7 @@ public class Case {
         }
         changeStatusTo(CaseStatus.SUBMITTED);
         attemptsStarted = 0;
+        lastFailure = null;
     }
 
     /**

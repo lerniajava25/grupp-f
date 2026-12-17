@@ -17,6 +17,8 @@ export type NeedsAttentionCase = {
   attemptsStarted: number;
   lastEventAt: string;
   reason: "DELIVERY_GAVE_UP" | "NO_MUNICIPALITY";
+  /** A code for why the last delivery failed; missing or null for a case from before the codes. */
+  lastFailure?: string | null;
 };
 
 export const LOGIN_FAILED =

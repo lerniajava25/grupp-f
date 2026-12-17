@@ -33,6 +33,10 @@ DRAFT ──submit──▶ SUBMITTED ──delivered──▶ SENT
                                    NEEDS_ATTENTION ── staff "send again" ──▶ SUBMITTED
 ```
 
+Each failed delivery also stores a short reason code on the case (`cases.last_failure`, V11;
+`FailureReason`), which staff see as "Senaste fel" ([api-cases.md](api-cases.md)). It is a code from
+a fixed list, never an address or a mail server's reply.
+
 | Status | Meaning |
 |--------|---------|
 | `DRAFT` | Created, not yet approved by the user. Deleted after 24 hours if never submitted. |

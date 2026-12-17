@@ -82,7 +82,8 @@ public class EmailCaseSender implements CaseSender {
     private byte[] readImage(CaseMessage message) {
         Optional<StoredObject> stored = storage.open(message.imageKey().toString());
         if (stored.isEmpty()) {
-            throw new PermanentDeliveryFailureException("The case's image is not in storage");
+            throw new PermanentDeliveryFailureException(
+                    "The case's image is not in storage", DeliveryFailure.IMAGE_MISSING);
         }
         try (StoredObject object = stored.get()) {
             byte[] bytes = object.content().readNBytes(MAX_IMAGE_BYTES + 1);
@@ -163,12 +164,16 @@ public class EmailCaseSender implements CaseSender {
         }
         for (Throwable cause : causes(failure)) {
             if (cause instanceof AddressException) {
-                return new PermanentDeliveryFailureException("An address was refused as invalid");
+                return new PermanentDeliveryFailureException(
+                        "An address was refused as invalid", DeliveryFailure.RECIPIENT_REJECTED);
             }
             int code = permanentReplyCode(cause);
             if (code > 0) {
                 return new PermanentDeliveryFailureException(
-                        "The mail server refused the message permanently (SMTP " + code + ")");
+                        "The mail server refused the message permanently (SMTP " + code + ")",
+                        cause instanceof SMTPAddressFailedException
+                                ? DeliveryFailure.RECIPIENT_REJECTED
+                                : DeliveryFailure.OTHER);
             }
         }
         return new DeliveryFailedException(

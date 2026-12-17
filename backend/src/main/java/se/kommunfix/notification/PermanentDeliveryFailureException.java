@@ -13,4 +13,8 @@ public class PermanentDeliveryFailureException extends DeliveryFailedException {
     public PermanentDeliveryFailureException(String message) {
         super(message);
     }
+
+    public PermanentDeliveryFailureException(String message, DeliveryFailure failure) {
+        super(message, failure);
+    }
 }

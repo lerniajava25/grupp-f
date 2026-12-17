@@ -310,7 +310,8 @@ first, with only what staff need to decide (no description, position or image):
     "createdAt": "2026-12-06T10:00:00.123456Z",
     "attemptsStarted": 5,
     "lastEventAt": "2026-12-06T12:41:12.000412Z",
-    "reason": "DELIVERY_GAVE_UP"
+    "reason": "DELIVERY_GAVE_UP",
+    "lastFailure": "ATTEMPTS_EXHAUSTED"
   }
 ]
 ```
@@ -318,6 +319,20 @@ first, with only what staff need to decide (no description, position or image):
 `reason` is `DELIVERY_GAVE_UP` (every automatic attempt failed, or one failed permanently, for
 example a rejected address) or `NO_MUNICIPALITY` (no
 recipient; `municipality` is then `null`). `lastEventAt` is when the case last changed status.
+
+`lastFailure` is why the last delivery failed, as a code (column `cases.last_failure`, migration
+V11); the frontend shows it as "Senaste fel" in Swedish. `null` for a case that failed before V11.
+It is always one of these codes, never an address, a name or a mail server's reply, and it is
+cleared when the case is sent or sent again:
+
+| `lastFailure` | Meaning | Text in Personal |
+|---------------|---------|------------------|
+| `RECIPIENT_REJECTED` | The recipient's mail server refused the address (permanent). | Mottagaren avvisade adressen. |
+| `DELIVERY_REJECTED` | Another permanent refusal, e.g. of the message. | Mottagarens e-postserver avvisade meddelandet. |
+| `IMAGE_MISSING` | The case's image is not in storage (permanent). | Bilden saknas i lagringen. |
+| `ATTEMPTS_EXHAUSTED` | Every automatic attempt failed. | Alla automatiska försök misslyckades. |
+| `NO_MUNICIPALITY` | No municipality, so no recipient. | Ingen kommun hittades för platsen. |
+| `TEMPORARY_ERROR` | An attempt failed and another is booked (not seen in this list). | Tillfälligt fel hos mottagaren. |
 
 ## `POST /api/staff/cases/{id}/resend`
 

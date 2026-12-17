@@ -19,6 +19,20 @@ const reasonText = (found: NeedsAttentionCase) =>
     ? "Ärendet saknar kommun."
     : `Leveransen misslyckades efter ${found.attemptsStarted} försök.`;
 
+// "Senaste fel": the backend's reason codes (FailureReason, docs/api-cases.md) in Swedish.
+const FAILURE_TEXTS: Record<string, string> = {
+  RECIPIENT_REJECTED: "Mottagaren avvisade adressen.",
+  DELIVERY_REJECTED: "Mottagarens e-postserver avvisade meddelandet.",
+  IMAGE_MISSING: "Bilden saknas i lagringen.",
+  ATTEMPTS_EXHAUSTED: "Alla automatiska försök misslyckades.",
+  NO_MUNICIPALITY: "Ingen kommun hittades för platsen.",
+  TEMPORARY_ERROR: "Tillfälligt fel hos mottagaren.",
+};
+
+/** The last failure in words; null for a case without a code. The code itself is never shown. */
+const failureText = (found: NeedsAttentionCase) =>
+  found.lastFailure ? (FAILURE_TEXTS[found.lastFailure] ?? "Okänt fel.") : null;
+
 /** The 409 of "Skicka igen" in words; anything else as the backend's Swedish title. */
 function resendError(error: unknown): string {
   if (error instanceof AuthError) {
@@ -182,6 +196,12 @@ export default function StaffPage() {
                         <Icon name="person" size={18} />
                         <span>{reasonText(found)}</span>
                       </span>
+                      {failureText(found) && (
+                        <p className="kf-small staff-table__failure">
+                          <span className="kf-xs kf-muted staff-table__failure-label">Senaste fel</span>
+                          {failureText(found)}
+                        </p>
+                      )}
                     </td>
                     <td className="staff-table__action">
                       <button

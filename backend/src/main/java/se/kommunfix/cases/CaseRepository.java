@@ -60,6 +60,9 @@ public interface CaseRepository extends JpaRepository<Case, UUID> {
     /** The account's cases, newest first. */
     List<Case> findByOwnerIdOrderByCreatedAtDescIdDesc(UUID ownerId);
 
+    /** Whether a case's reporter has an email address like this (SQL LIKE pattern). */
+    boolean existsByReporterEmailLike(String pattern);
+
     /** Whether a case other than {@code id} points to the same image. */
     boolean existsByImageKeyAndIdNot(UUID imageKey, UUID id);
 

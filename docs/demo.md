@@ -24,6 +24,31 @@ login (sessionStorage), never the key. The report form tells a logged-out user "
 sparas ärendet på ditt konto."
 The staff account comes from `KOMMUNFIX_STAFF_EMAIL` and `KOMMUNFIX_STAFF_PASSWORD` in `.env`.
 
+## Demo cases for Personal
+
+Personal lists the cases that need attention, each with "Senaste fel": why the last delivery
+failed. To have something to show, set this in `.env` and start again:
+
+```bash
+KOMMUNFIX_DEMO_CASES=true
+docker compose --profile app up -d
+```
+
+At startup the backend then creates four made-up cases that need attention, once (a restart creates
+nothing new, also after a case has been sent again):
+
+| Case | Municipality | Senaste fel | "Skicka igen" |
+|------|--------------|-------------|---------------|
+| Potthål i körbanan på Storgatan | Göteborg | Mottagaren avvisade adressen. | sent to MailDev |
+| Trasig gatlykta vid Möllevångstorget | Malmö | Alla automatiska försök misslyckades. | sent to MailDev |
+| Nedfallet träd över cykelbanan | Uppsala | Bilden saknas i lagringen. | comes back: the image is still missing |
+| Översvämmad gångväg vid hamnen | none | Ingen kommun hittades för platsen. | refused: "Ärendet saknar kommun och kan inte skickas." |
+
+The reporters are `demo-1@kommunfix.example` … `demo-4@kommunfix.example` (the reserved test domain).
+The default is `false`, and the cases are not a migration: with the flag off nothing is created. To
+get the four cases back after sending them, delete the demo cases (or reset the database volume,
+below) and start again. Never turn it on outside a demo.
+
 ## Run or switch version
 
 The deployed version is whatever branch is checked out:
@@ -48,7 +73,7 @@ The same rules as at the top of [AGENTS.md](../AGENTS.md):
   decided after the presentation.
 - **Migrations are allowed on `demo`.** `demo` has `V7__reporter_and_email_verification.sql`, which
   `main` does not have, `V8__road_owners.sql`, and login's `V9__create_users.sql` and
-  `V10__case_owner_and_key.sql`; the next free number is `V11`.
+  `V10__case_owner_and_key.sql`, and `V11__case_last_failure.sql`; the next free number is `V12`.
 - **To run `main` again, reset the database volume.** `main` and `demo` use the same local database.
   After `demo` has run, its schema has V7, and Flyway on `main` refuses to start (a migration it
   does not know). Reset the database, which deletes every local case:

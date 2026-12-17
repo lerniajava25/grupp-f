@@ -13,6 +13,8 @@ import se.kommunfix.municipality.MunicipalityResponse;
  * @param attemptsStarted delivery attempts begun before the delivery gave up
  * @param lastEventAt when the case last changed status (when it came to need attention)
  * @param reason why it needs attention
+ * @param lastFailure the last failed delivery as a code ("Senaste fel"); null for a case that
+ *     failed before the codes were stored (migration V11)
  */
 public record NeedsAttentionCase(
         UUID id,
@@ -22,7 +24,8 @@ public record NeedsAttentionCase(
         Instant createdAt,
         int attemptsStarted,
         Instant lastEventAt,
-        Reason reason) {
+        Reason reason,
+        FailureReason lastFailure) {
 
     /** Why a case needs attention. */
     public enum Reason {
@@ -49,6 +52,7 @@ public record NeedsAttentionCase(
                 found.getCreatedAt(),
                 found.getAttemptsStarted(),
                 lastEventAt,
-                found.getMunicipality() == null ? Reason.NO_MUNICIPALITY : Reason.DELIVERY_GAVE_UP);
+                found.getMunicipality() == null ? Reason.NO_MUNICIPALITY : Reason.DELIVERY_GAVE_UP,
+                found.getLastFailure());
     }
 }
