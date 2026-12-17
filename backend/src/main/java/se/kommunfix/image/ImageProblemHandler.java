@@ -52,6 +52,19 @@ class ImageProblemHandler {
                 .build();
     }
 
+    /** The AI saw a face or a licence plate: the image was not stored, or has been deleted. */
+    @ExceptionHandler(ImageRejectedException.class)
+    ResponseEntity<ProblemDetail> rejected(ImageRejectedException e, HttpServletRequest request) {
+        return ResponseEntity.of(
+                        problem(
+                                HttpStatus.UNPROCESSABLE_CONTENT,
+                                "Bilden visar en person eller en registreringsskylt",
+                                "The image shows a recognisable face or a readable licence plate."
+                                        + " It is not stored; take a new photo without them.",
+                                request))
+                .build();
+    }
+
     @ExceptionHandler(InvalidPositionException.class)
     ResponseEntity<ProblemDetail> invalidPosition(
             InvalidPositionException e, HttpServletRequest request) {

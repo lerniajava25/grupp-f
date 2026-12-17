@@ -53,7 +53,7 @@ Backend services, one package each under `se.kommunfix` (organise by feature, no
 | Municipality | `se.kommunfix.municipality` | Municipality boundaries + contact details; point → municipality. |
 | Metadata | `se.kommunfix.metadata` | EXIF/GPS extraction; strip sensitive metadata. |
 | Notification | `se.kommunfix.notification` | Send approved cases by email or to a simulated recipient. |
-| Rate limit | `se.kommunfix.ratelimit` | Requests per client and minute on `POST /api/images/analyze` and `POST /api/cases`; its own servlet filter, not part of any security config. |
+| Rate limit | `se.kommunfix.ratelimit` | Requests per client and minute on `POST /api/images/analyze` (together with `POST /api/images/{objectKey}/suggestion`) and `POST /api/cases`; its own servlet filter, not part of any security config. |
 
 (`cases` because `case` is a Java keyword.) `cases`, `storage`, `ai`, `metadata`, `notification`,
 `municipality` and `user` exist (`notification` with a simulated sender and an email sender to the MailDev test mailbox; `municipality` with

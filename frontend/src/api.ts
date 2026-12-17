@@ -32,6 +32,9 @@ export const OFFLINE = "Ingen kontakt med servern. Kontrollera din uppkoppling o
 export const SERVER = "Något gick fel hos oss. Försök igen om en stund.";
 /** The rate limit's 429 (docs/security.md). */
 export const TOO_MANY = "För många försök, vänta en stund";
+/** 422: the AI saw a recognisable face or a readable licence plate (docs/api-images.md). */
+export const REJECTED =
+  "Bilden visar en person eller en registreringsskylt. Ta en ny bild utan dem och försök igen.";
 
 /** An error with a Swedish message for the user. Never contains anything from the server. */
 export class ApiError extends Error {
@@ -40,6 +43,13 @@ export class ApiError extends Error {
   constructor(message: string, canRetry: boolean) {
     super(message);
     this.canRetry = canRetry;
+  }
+}
+
+/** The image was refused and is not stored: the user has to choose a new one. */
+export class ImageRejectedError extends ApiError {
+  constructor() {
+    super(REJECTED, false);
   }
 }
 
@@ -66,6 +76,7 @@ function imageError(status: number, body: unknown): ApiError {
   const problem = (body ?? {}) as { title?: string; reason?: string };
   if (status === 413) return new ApiError(TOO_LARGE, false);
   if (status === 429) return new ApiError(TOO_MANY, true);
+  if (status === 422) return new ImageRejectedError();
   if (status === 400) {
     const wrongType = ["UNSUPPORTED_TYPE", "CONTENT_MISMATCH"].includes(problem.reason ?? "");
     return new ApiError(wrongType ? WRONG_TYPE : UNREADABLE, false);
@@ -91,6 +102,21 @@ export async function analyzeImage(
   const { status, ok, body } = await post("/api/images/analyze", { body: form, signal });
   if (!ok || !body) throw imageError(status, body);
   return body as Analysis;
+}
+
+/**
+ * "Kör AI igen": a new suggestion for an image that is already stored, without a new upload. Null
+ * when the AI did not answer. Throws {@link ImageRejectedError} if the AI now sees a person or a
+ * licence plate (the image is then deleted).
+ */
+export async function suggestAgain(
+  objectKey: string,
+  signal: AbortSignal,
+): Promise<Analysis["suggestion"]> {
+  const url = `/api/images/${encodeURIComponent(objectKey)}/suggestion`;
+  const { status, ok, body } = await post(url, { signal });
+  if (!ok || !body) throw imageError(status, body);
+  return (body as { suggestion: Analysis["suggestion"] }).suggestion ?? null;
 }
 
 /** The name of the municipality at the position, or null if there is none. */

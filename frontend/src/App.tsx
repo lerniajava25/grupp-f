@@ -1,6 +1,13 @@
 import { useRef, useState } from "react";
 import type { ChangeEvent, ReactNode } from "react";
-import { analyzeImage, ApiError, findMunicipality, findRecipient } from "./api";
+import {
+  analyzeImage,
+  ApiError,
+  findMunicipality,
+  findRecipient,
+  ImageRejectedError,
+  suggestAgain,
+} from "./api";
 import type { Analysis, DevicePosition, Position } from "./api";
 import { isRoadCategory, PRIVATE_ROAD_NOTE, recipientLabel } from "./recipient";
 import type { Recipient } from "./recipient";
@@ -39,7 +46,8 @@ type Image = { file: File; preview: string | null; device: DevicePosition | null
 
 type Upload =
   | { step: "idle" | "locating" | "resizing" | "analyzing" }
-  | { step: "done"; analysis: Analysis }
+  // "retrying": "Kör AI igen" is running; retryMessage: why the last retry failed.
+  | { step: "done" | "retrying"; analysis: Analysis; retryMessage?: string }
   | { step: "failed"; message: string; canRetry: boolean };
 
 type Place = { position: Position; source: string };
@@ -101,8 +109,11 @@ function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter 
   const latestRecipient = useLatest();
 
   const busy =
-    upload.step === "locating" || upload.step === "resizing" || upload.step === "analyzing";
-  const analysis = upload.step === "done" ? upload.analysis : null;
+    upload.step === "locating" ||
+    upload.step === "resizing" ||
+    upload.step === "analyzing" ||
+    upload.step === "retrying";
+  const analysis = upload.step === "done" || upload.step === "retrying" ? upload.analysis : null;
 
   function reset() {
     latestUpload(false);
@@ -186,9 +197,40 @@ function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter 
       if (!signal.aborted) showAnalysis(result);
     } catch (error) {
       if (signal.aborted) return;
+      if (error instanceof ImageRejectedError) return reject(error);
       const { message, canRetry } = messageOf(error);
       setUpload({ step: "failed", message, canRetry });
     }
+  }
+
+  /**
+   * "Kör AI igen": a new suggestion for the stored image. It replaces only category, title and
+   * description, never the place, the time or the reporter.
+   */
+  async function retryAi() {
+    if (!analysis) return;
+    const current = analysis;
+    const signal = latestUpload();
+    setUpload({ step: "retrying", analysis: current });
+    try {
+      const suggestion = await suggestAgain(current.objectKey, signal);
+      if (signal.aborted) return;
+      setUpload({ step: "done", analysis: { ...current, suggestion } });
+      if (!suggestion) return;
+      const { category, title, description } = suggestion;
+      setFields((fields) => ({ ...fields, category, title, description }));
+      if (place) void lookUpRecipient(place.position, category);
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error instanceof ImageRejectedError) return reject(error);
+      setUpload({ step: "done", analysis: current, retryMessage: messageOf(error).message });
+    }
+  }
+
+  /** The image shows a person or a licence plate: it is gone, and the user picks a new one. */
+  function reject(error: ImageRejectedError) {
+    reset();
+    setUpload({ step: "failed", message: error.message, canRetry: false });
   }
 
   async function chooseImage(event: ChangeEvent<HTMLInputElement>, fromCamera: boolean) {
@@ -350,7 +392,7 @@ function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter 
                 <div className="kf-ai-status working">
                   <div className="kf-ai-status__row">
                     <span className="kf-spinner" aria-hidden="true" />
-                    {upload.step === "analyzing" ? (
+                    {upload.step === "analyzing" || upload.step === "retrying" ? (
                       <div>
                         <p className="kf-h3">AI:n tittar på bilden.</p>
                         <p className="kf-small kf-muted">Det kan ta upp till en minut.</p>
@@ -367,7 +409,7 @@ function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter 
                 </div>
               )}
               {analysis && !analysis.suggestion && (
-                <Alert kind="info">
+                <Alert kind="info" title="AI:n svarade inte.">
                   AI:n kunde inte ge något förslag. Fyll i kategori, rubrik och beskrivning själv.
                 </Alert>
               )}
@@ -383,6 +425,25 @@ function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter 
                 </Alert>
               )}
             </div>
+            {analysis && (
+              <div className="buttons">
+                <button
+                  type="button"
+                  className="kf-btn kf-btn--secondary kf-btn--sm button"
+                  disabled={busy}
+                  onClick={() => void retryAi()}
+                >
+                  <Icon name="sparkles" />
+                  Kör AI igen
+                </button>
+              </div>
+            )}
+            {upload.step === "done" && upload.retryMessage && (
+              <div className="kf-alert kf-alert--error error" role="alert">
+                <Icon name="error" />
+                <p>{upload.retryMessage}</p>
+              </div>
+            )}
             {upload.step === "failed" && (
               <div className="kf-alert kf-alert--error error" role="alert">
                 <Icon name="error" />
