@@ -40,7 +40,7 @@ class SecurityAccessTest {
                     # method, path,                               anon, citizen, staff, citizen-no-csrf, anon-no-csrf
                     GET,  /api/health,                            pass, pass, pass, pass, pass
                     GET,  /actuator/health,                       pass, pass, pass, pass, pass
-                    GET,  /v3/api-docs,                           pass, pass, pass, pass, pass
+                    GET,  /v3/api-docs,                           404,  404,  404,  404,  404
                     POST, /api/images/analyze,                    pass, pass, pass, 403,  pass
                     GET,  /api/images/not-a-uuid,                 pass, pass, pass, pass, pass
                     POST, /api/municipalities/lookup,             pass, pass, pass, 403,  pass
@@ -48,6 +48,11 @@ class SecurityAccessTest {
                     GET,  /api/cases/{case},                      404,  404,  404,  404,  404
                     GET,  /api/cases/{case}/events,               404,  404,  404,  404,  404
                     POST, /api/cases/{case}/submit,               404,  404,  404,  403,  404
+                    POST, /api/cases/{case}/verification,         404,  404,  404,  403,  404
+                    POST, /api/cases/{case}/verification/confirm, 400,  400,  400,  403,  400
+                    POST, /api/recipients/lookup,                 pass, pass, pass, 403,  pass
+                    GET,  /swagger-ui.html,                       404,  404,  404,  404,  404
+                    GET,  /test-only/anything,                    404,  404,  404,  404,  404
                     GET,  /api/auth/csrf,                         pass, pass, pass, pass, pass
                     POST, /api/auth/register,                     pass, pass, pass, 403,  403
                     POST, /api/auth/login,                        pass, pass, pass, 403,  403
@@ -92,7 +97,9 @@ class SecurityAccessTest {
                                 {"title": "Trasig gatlykta", "category": "Gatubelysning",
                                  "description": "Lyktan lyser inte.", "latitude": 57.7066,
                                  "longitude": 11.9668,
-                                 "imageKey": "00000000-0000-4000-8000-000000000001"}
+                                 "imageKey": "00000000-0000-4000-8000-000000000001",
+                                 "reporter": {"firstName": "Anna", "lastName": "Andersson",
+                                              "email": "anna.andersson@example.se"}}
                                 """);
         return created.getResponseBody().get("id").asString();
     }

@@ -17,15 +17,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import se.kommunfix.ai.Category;
 import se.kommunfix.road.RoadOwner;
+import se.kommunfix.user.SecurityConfiguration;
 
 /** POST /api/recipients/lookup over MockMvc: who a case would go to, before it is created. */
 @WebMvcTest(controllers = RecipientController.class)
+@Import(SecurityConfiguration.class)
 class RecipientControllerTest {
 
     private static final String URL = "/api/recipients/lookup";

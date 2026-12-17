@@ -21,8 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Migration V10: who may open a case. A case has an owning account or the hash of its case key, at
- * most one of the two; cases from before V10 have neither. Runs the real migrations into a separate,
- * throwaway schema of the PostGIS test database.
+ * most one of the two; cases from before V10 have neither. Runs the real migrations into a
+ * separate, throwaway schema of the PostGIS test database.
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)

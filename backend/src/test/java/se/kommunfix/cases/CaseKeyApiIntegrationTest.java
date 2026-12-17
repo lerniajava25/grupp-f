@@ -28,7 +28,9 @@ class CaseKeyApiIntegrationTest {
             """
             {"title": "Trasig gatlykta", "category": "Gatubelysning",
              "description": "Lyktan lyser inte.", "latitude": 57.7066, "longitude": 11.9668,
-             "imageKey": "00000000-0000-4000-8000-000000000001"}
+             "imageKey": "00000000-0000-4000-8000-000000000001",
+             "reporter": {"firstName": "Anna", "lastName": "Andersson",
+                          "email": "anna.andersson@example.se"}}
             """;
 
     @Autowired private RestTestClient http;
@@ -62,6 +64,10 @@ class CaseKeyApiIntegrationTest {
                 switch (action) {
                     case "get" -> browser.get(caseUrl);
                     case "events" -> browser.get(caseUrl + "/events");
+                    case "code" -> browser.post(caseUrl + "/verification");
+                    case "confirm" ->
+                            browser.post(
+                                    caseUrl + "/verification/confirm", "{\"code\": \"123456\"}");
                     default -> browser.post(caseUrl + "/submit");
                 };
         return HttpStatus.valueOf(response.getStatus().value());
@@ -97,12 +103,17 @@ class CaseKeyApiIntegrationTest {
     }
 
     @Test
-    void theKeyHolderMayReadTheCaseItsHistoryAndSubmitIt() {
+    void theKeyHolderMayReadTheCaseItsHistoryAskForACodeAndSubmitIt() {
         TestBrowser reporter = anonymous();
         String caseUrl = created(reporter);
 
         assertThat(statusOf(reporter, caseUrl, "get")).isEqualTo(HttpStatus.OK);
         assertThat(statusOf(reporter, caseUrl, "events")).isEqualTo(HttpStatus.OK);
+        assertThat(statusOf(reporter, caseUrl, "code")).isEqualTo(HttpStatus.ACCEPTED);
+        // The email code itself is CaseVerificationIntegrationTest's; here the address is verified.
+        jdbc.update(
+                "update cases set reporter_verified_at = now() where id = ?",
+                UUID.fromString(caseUrl.substring(caseUrl.lastIndexOf('/') + 1)));
         assertThat(statusOf(reporter, caseUrl, "submit")).isEqualTo(HttpStatus.OK);
     }
 
@@ -114,6 +125,8 @@ class CaseKeyApiIntegrationTest {
         assertThat(statusOf(stranger, caseUrl, "get")).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(statusOf(stranger, caseUrl, "events")).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(statusOf(stranger, caseUrl, "submit")).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(statusOf(stranger, caseUrl, "code")).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(statusOf(stranger, caseUrl, "confirm")).isEqualTo(HttpStatus.NOT_FOUND);
         JsonNode refused = stranger.get(caseUrl).getResponseBody();
         JsonNode unknown = stranger.get("/api/cases/" + UUID.randomUUID()).getResponseBody();
         for (String field : new String[] {"status", "title", "detail"}) {
@@ -148,7 +161,20 @@ class CaseKeyApiIntegrationTest {
         assertThat(citizen.lastSetCookie("KF_CASE_KEY")).isNull();
         assertThat(statusOf(citizen, caseUrl, "get")).isEqualTo(HttpStatus.OK);
         assertThat(statusOf(citizen, caseUrl, "events")).isEqualTo(HttpStatus.OK);
-        assertThat(statusOf(citizen, caseUrl, "submit")).isEqualTo(HttpStatus.OK);
+        assertThat(statusOf(citizen, caseUrl, "code")).isEqualTo(HttpStatus.ACCEPTED);
+    }
+
+    /** Accounts have no email verification, so a citizen confirms the address with a code too. */
+    @Test
+    void aLoggedInCitizenAlsoNeedsTheEmailCodeToSubmit() {
+        TestBrowser citizen = citizen();
+        String caseUrl = created(citizen);
+
+        EntityExchangeResult<JsonNode> refused = citizen.post(caseUrl + "/submit");
+
+        assertThat(refused.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(refused.getResponseBody().get("reason").asString())
+                .isEqualTo("EMAIL_NOT_VERIFIED");
     }
 
     @Test

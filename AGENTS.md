@@ -10,9 +10,10 @@
 - **Migrations are allowed on `demo`.** `V8__road_owners.sql` (road owners, Trafikverket routing)
   is taken; **Lenson's login starts at `V9`**, and later migrations take the next free number after
   that. To run `main` again locally, reset the database volume ([docs/demo.md](docs/demo.md)).
-- **Login must reuse `se.kommunfix.verification` for email codes** (`VerificationService.sendCode`
-  and `confirm`) instead of building its own, and mark a logged-in user's verified address on the
-  case with `Case.markReporterVerified()`.
+- **Login reuses `se.kommunfix.verification` for email codes** (`VerificationService.sendCode`
+  and `confirm`) instead of building its own. Accounts have no email verification, so **the code
+  applies to every reporter, logged in or not**; `Case.markReporterVerified()` is called only by a
+  confirmed code (decided 2026-12-17).
 
 This file is the single source of truth for how AI agents (Claude, Copilot, Codex, Cursor, …) work in
 this repo. `CLAUDE.md` only points here. Read it fully before making changes.

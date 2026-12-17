@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -18,8 +19,11 @@ class CaseSubmissionVerificationTest {
     private final CaseRepository repository = mock(CaseRepository.class);
     private final CaseSubmissionService service = new CaseSubmissionService(repository);
     private final UUID id = UUID.randomUUID();
+    private static final String KEY = CaseKey.generate();
+    private static final CaseProof PROOF = CaseProof.anonymous(List.of(KEY));
 
     private Case stored(Case reported) {
+        reported.protectWithKeyHash(CaseKey.hash(KEY));
         when(repository.findLockedById(id)).thenReturn(Optional.of(reported));
         return reported;
     }
@@ -28,7 +32,7 @@ class CaseSubmissionVerificationTest {
     void anUnverifiedReporterCannotSubmit() {
         Case reported = stored(CaseReporterTest.draftBy(CaseReporterTest.ANNA));
 
-        assertThatThrownBy(() -> service.submit(id))
+        assertThatThrownBy(() -> service.submit(id, PROOF))
                 .isInstanceOf(ReporterNotVerifiedException.class);
         assertThat(reported.getStatus()).isEqualTo(CaseStatus.DRAFT);
     }
@@ -37,7 +41,7 @@ class CaseSubmissionVerificationTest {
     void aCaseWithoutAReporterCannotBeSubmitted() {
         Case reported = stored(CaseReporterTest.draftBy(null));
 
-        assertThatThrownBy(() -> service.submit(id))
+        assertThatThrownBy(() -> service.submit(id, PROOF))
                 .isInstanceOf(ReporterNotVerifiedException.class);
         assertThat(reported.getStatus()).isEqualTo(CaseStatus.DRAFT);
     }
@@ -48,7 +52,7 @@ class CaseSubmissionVerificationTest {
         reported.markReporterVerified();
         stored(reported);
 
-        assertThat(service.submit(id).status()).isEqualTo(CaseStatus.SUBMITTED);
+        assertThat(service.submit(id, PROOF).status()).isEqualTo(CaseStatus.SUBMITTED);
     }
 
     @Test
@@ -67,7 +71,7 @@ class CaseSubmissionVerificationTest {
         Case reported = CaseReporterTest.draftBy(CaseReporterTest.ANNA);
         reported.markReporterVerified();
         stored(reported);
-        service.submit(id);
+        service.submit(id, PROOF);
 
         assertThatThrownBy(() -> service.verifyReporterAndSubmit(id))
                 .isInstanceOf(IllegalStatusChangeException.class);

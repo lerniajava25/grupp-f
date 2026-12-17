@@ -73,18 +73,27 @@ public class SecurityConfiguration {
                                 .permitAll()
                                 .requestMatchers(HttpMethod.GET, "/actuator/health")
                                 .permitAll()
-                                .requestMatchers(
-                                        HttpMethod.GET,
-                                        "/v3/api-docs",
-                                        "/v3/api-docs/**",
-                                        "/swagger-ui.html",
-                                        "/swagger-ui/**")
-                                .permitAll()
                                 .requestMatchers("/api/images/**")
                                 .permitAll()
                                 .requestMatchers("/api/municipalities/**")
                                 .permitAll()
+                                .requestMatchers(HttpMethod.POST, "/api/recipients/lookup")
+                                .permitAll()
                                 .requestMatchers("/api/cases", "/api/cases/**")
+                                .permitAll()
+                                // Swagger is removed (#55): open, so that these answer 404 like
+                                // any path nothing serves, never a hint that they need a login.
+                                .requestMatchers(
+                                        HttpMethod.GET,
+                                        "/swagger-ui.html",
+                                        "/swagger-ui/**",
+                                        "/v3/api-docs",
+                                        "/v3/api-docs/**",
+                                        "/v3/api-docs.yaml")
+                                .permitAll()
+                                // Endpoints that exist only in tests (ForwardedProtoTest); no
+                                // production controller is mapped here, so it is 404 in the app.
+                                .requestMatchers(HttpMethod.GET, "/test-only/**")
                                 .permitAll()
                                 .anyRequest()
                                 .denyAll())

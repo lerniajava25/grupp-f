@@ -30,11 +30,11 @@ only implementation is a [simulated recipient](#the-simulated-recipient).
 create (with reporter) ──▶ DRAFT ──code to the reporter's email──▶ code confirmed ──▶ SUBMITTED
 ```
 
-A guest confirms the reporter's email address before the case is submitted:
+The reporter confirms their email address before the case is submitted, **logged in or not**:
 `POST /api/cases/{id}/verification` mails a six-digit code, and
-`POST /api/cases/{id}/verification/confirm` with the right code submits the case. Login will later
-mark a logged-in user's verified address as confirmed when the case is created, so their case can
-use `POST /api/cases/{id}/submit` directly. After submit:
+`POST /api/cases/{id}/verification/confirm` with the right code submits the case. Accounts have no
+email verification of their own, so a logged-in citizen gets the code too (decided for the demo,
+2026-12-17). After submit:
 
 ```
 DRAFT ──submit──▶ SUBMITTED ──delivered──▶ SENT
@@ -82,11 +82,12 @@ The key cookie is `KF_CASE_KEY`, `HttpOnly` (scripts cannot read it), `SameSite=
 sends it by itself: the frontend does nothing with it, and must call the API on the same site
 (`fetch` with `credentials: "same-origin"`, the default). Only the key's SHA-256 is stored.
 
-`GET /api/cases/{id}`, `GET /api/cases/{id}/events` and `POST /api/cases/{id}/submit` answer
+`GET /api/cases/{id}`, `GET /api/cases/{id}/events`, `POST /api/cases/{id}/submit`,
+`POST /api/cases/{id}/verification` and `POST /api/cases/{id}/verification/confirm` answer
 **`404 Ärendet finns inte`** to anyone else, exactly as for an unknown id, so an answer never shows
 that a case exists. A lost key (cookies cleared, another device) is a lost case; logging in before
 reporting avoids that. Staff do not open cases here (D9), and a case created before V8 has neither
-key nor owner and opens for no one. Rules and threats: [security.md](security.md) §4.
+key nor owner and opens for no one (also not for a code). Rules and threats: [security.md](security.md) §4.
 
 A request that carries a session (logged in) and is not `GET` needs the CSRF token
 ([api-accounts.md](api-accounts.md#csrf-token)); anonymous requests do not.
@@ -179,7 +180,7 @@ address, whatever the case); the fourth is `429` with `Retry-After`. Implementat
 | Status | `title` | `reason` | When |
 |--------|---------|----------|------|
 | 202 | | | The code is on its way. |
-| 404 | `Ärendet finns inte` | | Unknown id. |
+| 404 | `Ärendet finns inte` | | Unknown id, or the request has neither the case key nor the owning login ([who may open a case](#who-may-open-a-case)). |
 | 409 | `Otillåten statusändring` | | The case is not a `DRAFT` any more (`currentStatus`). |
 | 409 | `Ärendet saknar anmälare` | `MISSING_REPORTER` | A case from before reporters (migration V7). |
 | 429 | `För många kodmejl, vänta en stund` | `TOO_MANY_CODE_MAILS` | 3 code mails to the address in the last 10 minutes. `Retry-After` gives the seconds until the next is possible. |

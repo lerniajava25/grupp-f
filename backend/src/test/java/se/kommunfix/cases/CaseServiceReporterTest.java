@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,7 +37,8 @@ class CaseServiceReporterTest {
                         57.7066,
                         11.9668,
                         "00000000-0000-4000-8000-000000000001",
-                        reporter));
+                        reporter),
+                CaseProof.anonymous(List.of()));
         ArgumentCaptor<Case> saved = ArgumentCaptor.forClass(Case.class);
         verify(repository).save(saved.capture());
         return saved.getValue();

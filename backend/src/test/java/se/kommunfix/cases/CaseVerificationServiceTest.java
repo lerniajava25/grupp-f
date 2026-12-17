@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -29,8 +30,11 @@ class CaseVerificationServiceTest {
     private final CaseVerificationService service =
             new CaseVerificationService(repository, verification, submission);
     private final UUID id = UUID.randomUUID();
+    private static final String KEY = CaseKey.generate();
+    private static final CaseProof PROOF = CaseProof.anonymous(List.of(KEY));
 
     private Case stored(Case reported) {
+        reported.protectWithKeyHash(CaseKey.hash(KEY));
         when(repository.findById(id)).thenReturn(Optional.of(reported));
         return reported;
     }
@@ -39,7 +43,7 @@ class CaseVerificationServiceTest {
     void theCodeGoesToTheReportersAddress() {
         stored(CaseReporterTest.draftBy(CaseReporterTest.ANNA));
 
-        service.requestCode(id);
+        service.requestCode(id, PROOF);
 
         verify(verification).sendCode("anna.andersson@example.se");
     }
@@ -48,7 +52,8 @@ class CaseVerificationServiceTest {
     void noCodeForAnUnknownCase() {
         when(repository.findById(id)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.requestCode(id)).isInstanceOf(CaseNotFoundException.class);
+        assertThatThrownBy(() -> service.requestCode(id, PROOF))
+                .isInstanceOf(CaseNotFoundException.class);
         verify(verification, never()).sendCode(anyString());
     }
 
@@ -58,7 +63,7 @@ class CaseVerificationServiceTest {
         reported.markReporterVerified();
         reported.changeStatusTo(CaseStatus.SUBMITTED);
 
-        assertThatThrownBy(() -> service.requestCode(id))
+        assertThatThrownBy(() -> service.requestCode(id, PROOF))
                 .isInstanceOf(IllegalStatusChangeException.class);
         verify(verification, never()).sendCode(anyString());
     }
@@ -67,7 +72,7 @@ class CaseVerificationServiceTest {
     void noCodeForACaseWithoutAReporter() {
         stored(CaseReporterTest.draftBy(null));
 
-        assertThatThrownBy(() -> service.requestCode(id))
+        assertThatThrownBy(() -> service.requestCode(id, PROOF))
                 .isInstanceOf(MissingReporterException.class);
         verify(verification, never()).sendCode(anyString());
     }
@@ -80,7 +85,7 @@ class CaseVerificationServiceTest {
         CaseResponse submitted = mock(CaseResponse.class);
         when(submission.verifyReporterAndSubmit(id)).thenReturn(submitted);
 
-        assertThat(service.confirm(id, "042917")).isSameAs(submitted);
+        assertThat(service.confirm(id, "042917", PROOF)).isSameAs(submitted);
     }
 
     @ParameterizedTest
@@ -91,7 +96,7 @@ class CaseVerificationServiceTest {
         stored(CaseReporterTest.draftBy(CaseReporterTest.ANNA));
         when(verification.confirm("anna.andersson@example.se", "042917")).thenReturn(result);
 
-        assertThatThrownBy(() -> service.confirm(id, "042917"))
+        assertThatThrownBy(() -> service.confirm(id, "042917", PROOF))
                 .isInstanceOf(CodeRejectedException.class)
                 .extracting(e -> ((CodeRejectedException) e).result())
                 .isEqualTo(result);
@@ -104,7 +109,7 @@ class CaseVerificationServiceTest {
         reported.markReporterVerified();
         reported.changeStatusTo(CaseStatus.SUBMITTED);
 
-        assertThatThrownBy(() -> service.confirm(id, "042917"))
+        assertThatThrownBy(() -> service.confirm(id, "042917", PROOF))
                 .isInstanceOf(IllegalStatusChangeException.class);
         verify(verification, never()).confirm(anyString(), anyString());
     }
@@ -113,7 +118,7 @@ class CaseVerificationServiceTest {
     void aCodeForACaseWithoutAReporterIsNotChecked() {
         stored(CaseReporterTest.draftBy(null));
 
-        assertThatThrownBy(() -> service.confirm(id, "042917"))
+        assertThatThrownBy(() -> service.confirm(id, "042917", PROOF))
                 .isInstanceOf(MissingReporterException.class);
         verify(verification, never()).confirm(anyString(), anyString());
     }

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -34,6 +35,7 @@ class CaseRoutingTest {
     private final MunicipalityService municipalities = mock(MunicipalityService.class);
     private final RoadLookup roads = mock(RoadLookup.class);
     private final CaseService service = new CaseService(repository, municipalities, roads);
+    private static final CaseProof ANONYMOUS = CaseProof.anonymous(List.of());
 
     CaseRoutingTest() {
         Municipality goteborg = mock(Municipality.class);
@@ -71,7 +73,7 @@ class CaseRoutingTest {
     void aRoadCaseOnAStateRoadGoesToTrafikverket(Category category) {
         roadAtThePosition(RoadOwner.STATE, "40");
 
-        CaseResponse response = service.create(request(category));
+        CaseResponse response = service.create(request(category), ANONYMOUS).response();
 
         assertThat(response.recipient())
                 .isEqualTo(new RecipientResponse("Trafikverket", RoadOwner.STATE, "40"));
@@ -86,7 +88,7 @@ class CaseRoutingTest {
     void otherCategoriesGoToTheMunicipalityWithoutLookingForARoad(Category category) {
         roadAtThePosition(RoadOwner.STATE, "40");
 
-        CaseResponse response = service.create(request(category));
+        CaseResponse response = service.create(request(category), ANONYMOUS).response();
 
         assertThat(response.recipient()).isEqualTo(new RecipientResponse("Göteborg", null, null));
         assertThat(saved().getRoadOwner()).isNull();
@@ -98,7 +100,7 @@ class CaseRoutingTest {
     void aMunicipalRoadGoesToTheMunicipality() {
         roadAtThePosition(RoadOwner.MUNICIPAL, "574");
 
-        CaseResponse response = service.create(request(Category.STREETS));
+        CaseResponse response = service.create(request(Category.STREETS), ANONYMOUS).response();
 
         assertThat(response.recipient())
                 .isEqualTo(new RecipientResponse("Göteborg", RoadOwner.MUNICIPAL, "574"));
@@ -109,7 +111,7 @@ class CaseRoutingTest {
     void aPrivateRoadGoesToTheMunicipalityAndIsRemembered() {
         roadAtThePosition(RoadOwner.PRIVATE, null);
 
-        CaseResponse response = service.create(request(Category.SNOW));
+        CaseResponse response = service.create(request(Category.SNOW), ANONYMOUS).response();
 
         assertThat(response.recipient())
                 .isEqualTo(new RecipientResponse("Göteborg", RoadOwner.PRIVATE, null));
@@ -121,7 +123,7 @@ class CaseRoutingTest {
     void aRoadWithAnUnknownOwnerGoesToTheMunicipality() {
         roadAtThePosition(null, "40");
 
-        CaseResponse response = service.create(request(Category.STREETS));
+        CaseResponse response = service.create(request(Category.STREETS), ANONYMOUS).response();
 
         assertThat(response.recipient()).isEqualTo(new RecipientResponse("Göteborg", null, "40"));
         assertThat(saved().getRecipientAddress()).isEqualTo("kommun-1480@kommunfix.example");
@@ -131,7 +133,8 @@ class CaseRoutingTest {
     void noRoadWithin25MetresGoesToTheMunicipality() {
         when(roads.findNear(LATITUDE, LONGITUDE)).thenReturn(Optional.empty());
 
-        CaseResponse response = service.create(request(Category.STREET_LIGHTING));
+        CaseResponse response =
+                service.create(request(Category.STREET_LIGHTING), ANONYMOUS).response();
 
         assertThat(response.recipient()).isEqualTo(new RecipientResponse("Göteborg", null, null));
         assertThat(saved().getRoadOwner()).isNull();

@@ -3,6 +3,7 @@ package se.kommunfix.cases;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
@@ -21,12 +22,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import se.kommunfix.ai.Category;
 import se.kommunfix.municipality.MunicipalityResponse;
+import se.kommunfix.user.SecurityConfiguration;
 import se.kommunfix.verification.CodeMailFailedException;
 import se.kommunfix.verification.TooManyCodeMailsException;
 import se.kommunfix.verification.VerificationResult;
@@ -36,6 +39,7 @@ import se.kommunfix.verification.VerificationResult;
  * titles and the {@code reason} a client shows its message by. The services are mocks.
  */
 @WebMvcTest(controllers = {CaseVerificationController.class, CaseSubmissionController.class})
+@Import(SecurityConfiguration.class)
 class CaseVerificationControllerTest {
 
     private static final UUID ID = UUID.fromString("11111111-1111-4111-8111-111111111111");
@@ -85,14 +89,14 @@ class CaseVerificationControllerTest {
     @Test
     void requestingACodeIs202WithoutABody() throws Exception {
         mvc.perform(post(SEND)).andExpect(status().isAccepted()).andExpect(content().string(""));
-        verify(service).requestCode(ID);
+        verify(service).requestCode(eq(ID), any());
     }
 
     @Test
     void tooManyCodeMailsIs429WithRetryAfter() throws Exception {
         doThrow(new TooManyCodeMailsException(Duration.ofSeconds(301)))
                 .when(service)
-                .requestCode(ID);
+                .requestCode(eq(ID), any());
 
         ResultActions result = mvc.perform(post(SEND));
 
@@ -105,14 +109,14 @@ class CaseVerificationControllerTest {
     void aCodeMailThatCannotBeSentIs503() throws Exception {
         doThrow(new CodeMailFailedException("The code mail could not be sent"))
                 .when(service)
-                .requestCode(ID);
+                .requestCode(eq(ID), any());
 
         problem(mvc.perform(post(SEND)), 503, "Koden kunde inte skickas", SEND);
     }
 
     @Test
     void aCaseWithoutAReporterIs409() throws Exception {
-        doThrow(new MissingReporterException()).when(service).requestCode(ID);
+        doThrow(new MissingReporterException()).when(service).requestCode(eq(ID), any());
 
         ResultActions result = mvc.perform(post(SEND));
 
@@ -122,7 +126,7 @@ class CaseVerificationControllerTest {
 
     @Test
     void aCodeForAnUnknownCaseIs404() throws Exception {
-        doThrow(new CaseNotFoundException()).when(service).requestCode(ID);
+        doThrow(new CaseNotFoundException()).when(service).requestCode(eq(ID), any());
 
         problem(mvc.perform(post(SEND)), 404, "Ärendet finns inte", SEND);
     }
@@ -131,7 +135,7 @@ class CaseVerificationControllerTest {
     void aCodeForACaseThatIsNoLongerADraftIs409() throws Exception {
         doThrow(new IllegalStatusChangeException(CaseStatus.SUBMITTED, CaseStatus.SUBMITTED))
                 .when(service)
-                .requestCode(ID);
+                .requestCode(eq(ID), any());
 
         ResultActions result = mvc.perform(post(SEND));
 
@@ -143,7 +147,7 @@ class CaseVerificationControllerTest {
 
     @Test
     void theRightCodeSubmitsAndReturnsTheCase() throws Exception {
-        when(service.confirm(ID, "042917")).thenReturn(submitted());
+        when(service.confirm(eq(ID), eq("042917"), any())).thenReturn(submitted());
 
         confirm("{\"code\": \"042917\"}")
                 .andExpect(status().isOk())
@@ -153,7 +157,7 @@ class CaseVerificationControllerTest {
 
     @Test
     void aWrongCodeIs400() throws Exception {
-        when(service.confirm(ID, "042917"))
+        when(service.confirm(eq(ID), eq("042917"), any()))
                 .thenThrow(new CodeRejectedException(VerificationResult.WRONG_CODE));
 
         ResultActions result = confirm("{\"code\": \"042917\"}");
@@ -164,7 +168,7 @@ class CaseVerificationControllerTest {
 
     @Test
     void anExpiredCodeIs400() throws Exception {
-        when(service.confirm(ID, "042917"))
+        when(service.confirm(eq(ID), eq("042917"), any()))
                 .thenThrow(new CodeRejectedException(VerificationResult.EXPIRED));
 
         ResultActions result = confirm("{\"code\": \"042917\"}");
@@ -175,7 +179,7 @@ class CaseVerificationControllerTest {
 
     @Test
     void tooManyAttemptsIs429() throws Exception {
-        when(service.confirm(ID, "042917"))
+        when(service.confirm(eq(ID), eq("042917"), any()))
                 .thenThrow(new CodeRejectedException(VerificationResult.TOO_MANY_ATTEMPTS));
 
         ResultActions result = confirm("{\"code\": \"042917\"}");
@@ -208,7 +212,7 @@ class CaseVerificationControllerTest {
 
     @Test
     void submitWithAnUnverifiedEmailIs403() throws Exception {
-        when(submission.submit(any())).thenThrow(new ReporterNotVerifiedException());
+        when(submission.submit(any(), any())).thenThrow(new ReporterNotVerifiedException());
 
         ResultActions result = mvc.perform(post(CASE_URL + "/submit"));
 
