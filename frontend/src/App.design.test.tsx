@@ -94,7 +94,8 @@ describe("fonts", () => {
 
   it("are self-hosted: nothing is loaded from Google Fonts", () => {
     for (const file of ["../index.html", "./main.tsx", "./index.css", "./styles/kf.css"]) {
-      expect(read(file)).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
+      expect(read(file)).not.toContain("fonts.googleapis.com");
+      expect(read(file)).not.toContain("fonts.gstatic.com");
     }
     expect(read("./main.tsx")).toContain('import "@fontsource/inter/400.css";');
     expect(read("./main.tsx")).toContain('import "@fontsource/schibsted-grotesk/700.css";');
