@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -51,6 +52,13 @@ public interface CaseRepository extends JpaRepository<Case, UUID> {
             order by c.createdAt asc
             """)
     List<UUID> findExpiredDraftIds(Instant cutoff, Limit limit);
+
+    /** Every case in this status, oldest first, with its municipality. */
+    @EntityGraph(attributePaths = "municipality")
+    List<Case> findByStatusOrderByCreatedAtAscIdAsc(CaseStatus status);
+
+    /** The account's cases, newest first. */
+    List<Case> findByOwnerIdOrderByCreatedAtDescIdDesc(UUID ownerId);
 
     /** Whether a case other than {@code id} points to the same image. */
     boolean existsByImageKeyAndIdNot(UUID imageKey, UUID id);

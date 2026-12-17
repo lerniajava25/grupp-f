@@ -102,6 +102,16 @@ public class Case {
     @Column(length = 32)
     private String roadNumber;
 
+    /**
+     * The owning account (column {@code owner_id}, migration V8): set for a case a logged-in
+     * citizen reports. A case has an owner or a key hash, never both; a case from before V8 has
+     * neither.
+     */
+    private UUID ownerId;
+
+    /** SHA-256 of the anonymous reporter's case key (column {@code key_hash}, migration V8). */
+    private byte[] keyHash;
+
     /** The history, oldest first. Saved together with the case (cascade). */
     @OneToMany(mappedBy = "reportedCase", cascade = CascadeType.ALL)
     @OrderBy("occurredAt ASC, id ASC")
@@ -284,6 +294,42 @@ public class Case {
         return createdAt;
     }
 
+    /** The owning account's id; null for an anonymous case. */
+    public UUID getOwnerId() {
+        return ownerId;
+    }
+
+    /** A copy of the key hash; null for an owned case. Read only by {@link CaseAccess}. */
+    byte[] keyHash() {
+        return keyHash == null ? null : keyHash.clone();
+    }
+
+    /**
+     * The case belongs to this account (set once, at creation).
+     *
+     * @throws IllegalStateException if the case already has an owner or a key
+     */
+    void ownBy(UUID owner) {
+        requireNoProofYet();
+        this.ownerId = owner;
+    }
+
+    /**
+     * The case is opened with the key whose SHA-256 this is (set once, at creation).
+     *
+     * @throws IllegalStateException if the case already has an owner or a key
+     */
+    void protectWithKeyHash(byte[] hash) {
+        requireNoProofYet();
+        this.keyHash = hash.clone();
+    }
+
+    private void requireNoProofYet() {
+        if (ownerId != null || keyHash != null) {
+            throw new IllegalStateException("A case gets its owner or key once, at creation.");
+        }
+    }
+
     /** The history, oldest first. Read-only: events are only added by the methods below. */
     public List<CaseEvent> getEvents() {
         return List.copyOf(events);
@@ -308,6 +354,40 @@ public class Case {
         } else if (!isWaiting(next)) {
             nextAttemptAt = null;
         }
+    }
+
+    /**
+     * The reporter approves a DRAFT: SUBMITTED, due for delivery at once. Only a draft, even where
+     * {@link CaseStatus#canChangeTo} allows more: sending a NEEDS_ATTENTION case again is a staff
+     * action, never the reporter's submit (docs/case-lifecycle.md).
+     *
+     * @throws IllegalStatusChangeException if the case is not a DRAFT (nothing changes)
+     */
+    public void submit() {
+        if (status != CaseStatus.DRAFT) {
+            throw new IllegalStatusChangeException(status, CaseStatus.SUBMITTED);
+        }
+        changeStatusTo(CaseStatus.SUBMITTED);
+    }
+
+    /**
+     * Staff send a NEEDS_ATTENTION case again: SUBMITTED, due for delivery at once, with the full
+     * delivery schedule again (the attempt count starts over, D3). Only staff call this ({@link
+     * StaffCaseService}); the reporter's {@link #submit} never does.
+     *
+     * @throws IllegalStatusChangeException if the case does not need attention (nothing changes)
+     * @throws NoMunicipalityException if the case has no municipality to send it to (D4; it would
+     *     only come straight back; nothing changes)
+     */
+    public void resend() {
+        if (status != CaseStatus.NEEDS_ATTENTION) {
+            throw new IllegalStatusChangeException(status, CaseStatus.SUBMITTED);
+        }
+        if (municipality == null) {
+            throw new NoMunicipalityException();
+        }
+        changeStatusTo(CaseStatus.SUBMITTED);
+        attemptsStarted = 0;
     }
 
     /**

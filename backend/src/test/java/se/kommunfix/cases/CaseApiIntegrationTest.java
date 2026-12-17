@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.net.URI;
 import java.time.Instant;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -13,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import se.kommunfix.TestBrowser;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -28,17 +30,23 @@ class CaseApiIntegrationTest {
     /** Bound to the running server (random port); unlike MockMvc it goes through real HTTP. */
     @Autowired private RestTestClient http;
 
+    /**
+     * One browser per test: keeps the case-key cookie of the cases it creates, as a real browser
+     * does (docs/security.md §4).
+     */
+    private TestBrowser browser;
+
+    @BeforeEach
+    void newBrowser() {
+        browser = new TestBrowser(http);
+    }
+
     private EntityExchangeResult<JsonNode> post(String json) {
-        return http.post()
-                .uri("/api/cases")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(json)
-                .exchange()
-                .returnResult(JsonNode.class);
+        return browser.post("/api/cases", json);
     }
 
     private EntityExchangeResult<JsonNode> get(String path) {
-        return http.get().uri(path).exchange().returnResult(JsonNode.class);
+        return browser.get(path);
     }
 
     @Test

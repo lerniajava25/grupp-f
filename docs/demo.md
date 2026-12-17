@@ -2,14 +2,22 @@
 
 The branch `demo` is what we present on 2026-12-18. It has a mobile-first UI in `frontend/` and the
 backend changes made for the demo. The user takes or chooses a photo and gets a filled-in report
-that can be edited. There is no login: the user fills in their name and email (phone and address
-optional). "Skicka" creates the case, mails a six-digit code to that address, and the case is
+that can be edited. Anyone can report without an account: the user fills in their name and email
+(phone and address optional). "Skicka" creates the case, mails a six-digit code to that address, and the case is
 submitted once the user types the code in (`POST /api/cases`, `POST /api/cases/{id}/verification`,
 then `POST /api/cases/{id}/verification/confirm`, [api-cases.md](api-cases.md)). The code mail is
 in MailDev too, so it needs `NOTIFICATION_SENDER=email` (the default in `.env`). The receipt shows the case
 number, the municipality and the status, read every 5 seconds until it is `SENT` or
 `NEEDS_ATTENTION`. The case goes by email to the MailDev test mailbox (<http://localhost:1080>),
 never to a real municipality. "När" is not sent: the case API has no such field.
+
+Login ([api-accounts.md](api-accounts.md)): "Logga in" is one page for everyone; after login
+`GET /api/me` decides where the user lands, a citizen in **Mina ärenden** (`/mina-arenden`, their own
+cases) and staff in **Personal** (`/personal`, the cases that need attention, with "Skicka igen"
+after a confirmation). "Skapa konto" makes a citizen account. A logged-in citizen still gets the
+email code before the case is submitted: accounts have no email verification. A guest's case is
+opened by the case key cookie of the browser that created it ([api-cases.md](api-cases.md#who-may-open-a-case)).
+The staff account comes from `KOMMUNFIX_STAFF_EMAIL` and `KOMMUNFIX_STAFF_PASSWORD` in `.env`.
 
 ## Run or switch version
 
@@ -34,8 +42,8 @@ The same rules as at the top of [AGENTS.md](../AGENTS.md):
 - **Never merge `main` into `demo`, or `demo` into `main`.** What to bring over to `main`, and how, is
   decided after the presentation.
 - **Migrations are allowed on `demo`.** `demo` has `V7__reporter_and_email_verification.sql`, which
-  `main` does not have; the next free number is `V8` (`V8` and later are for login, see
-  [AGENTS.md](../AGENTS.md)).
+  `main` does not have, `V8__road_owners.sql`, and login's `V9__create_users.sql` and
+  `V10__case_owner_and_key.sql`; the next free number is `V11`.
 - **To run `main` again, reset the database volume.** `main` and `demo` use the same local database.
   After `demo` has run, its schema has V7, and Flyway on `main` refuses to start (a migration it
   does not know). Reset the database, which deletes every local case:

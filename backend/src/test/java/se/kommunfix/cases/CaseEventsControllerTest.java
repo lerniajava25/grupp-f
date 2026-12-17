@@ -1,5 +1,7 @@
 package se.kommunfix.cases;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -13,12 +15,15 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import se.kommunfix.user.SecurityConfiguration;
 
 /** GET /api/cases/{id}/events over MockMvc; {@link CaseService} is a mock. */
 @WebMvcTest(controllers = CaseController.class)
+@Import(SecurityConfiguration.class)
 class CaseEventsControllerTest {
 
     private static final UUID ID = UUID.fromString("11111111-1111-4111-8111-111111111111");
@@ -28,7 +33,7 @@ class CaseEventsControllerTest {
 
     @Test
     void returnsTheHistoryInOrder() throws Exception {
-        when(service.events(ID))
+        when(service.events(eq(ID), any()))
                 .thenReturn(
                         List.of(
                                 new CaseEventResponse(
@@ -50,7 +55,7 @@ class CaseEventsControllerTest {
 
     @Test
     void anUnknownCaseIs404() throws Exception {
-        when(service.events(ID)).thenThrow(new CaseNotFoundException());
+        when(service.events(eq(ID), any())).thenThrow(new CaseNotFoundException());
 
         mvc.perform(get("/api/cases/" + ID + "/events"))
                 .andExpect(status().isNotFound())

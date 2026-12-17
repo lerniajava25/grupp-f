@@ -18,7 +18,6 @@ import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTe
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -28,6 +27,7 @@ import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import se.kommunfix.TestBrowser;
 import se.kommunfix.cases.CaseDeliveryService;
 import se.kommunfix.storage.StorageService;
 import se.kommunfix.storage.StoredObject;
@@ -111,13 +111,22 @@ class EmailDeliveryIntegrationTest {
      * Creates a case by a guest reporter and submits it the way the app does: request a code, read
      * it from the code mail in MailDev, confirm it (which submits the case).
      */
+    /** Keeps the case keys of the cases it creates, as a real browser. */
+    private TestBrowser browser;
+
+    private TestBrowser browser() {
+        if (browser == null) {
+            browser = new TestBrowser(http);
+        }
+        return browser;
+    }
+
     private UUID createAndSubmitACaseInGoteborg(String title) {
         String reporterEmail = "anna." + UUID.randomUUID() + "@example.se";
         EntityExchangeResult<JsonNode> created =
-                http.post()
-                        .uri("/api/cases")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(
+                browser()
+                        .post(
+                                "/api/cases",
                                 """
                                 {"title": "%s", "category": "Gatubelysning",
                                  "description": "Lyktan utanför Storgatan 1 lyser inte.",
@@ -126,38 +135,23 @@ class EmailDeliveryIntegrationTest {
                                  "reporter": {"firstName": "Anna", "lastName": "Andersson",
                                               "email": "%s", "phone": "070-123 45 67"}}
                                 """
-                                        .formatted(title, UUID.randomUUID(), reporterEmail))
-                        .exchange()
-                        .returnResult(JsonNode.class);
+                                        .formatted(title, UUID.randomUUID(), reporterEmail));
         assertThat(created.getStatus()).isEqualTo(HttpStatus.CREATED);
         UUID id = UUID.fromString(created.getResponseBody().get("id").asString());
-        assertThat(
-                        http.post()
-                                .uri("/api/cases/{id}/verification", id)
-                                .exchange()
-                                .returnResult(JsonNode.class)
-                                .getStatus())
+        assertThat(browser().post("/api/cases/" + id + "/verification").getStatus())
                 .isEqualTo(HttpStatus.ACCEPTED);
         EntityExchangeResult<JsonNode> confirmed =
-                http.post()
-                        .uri("/api/cases/{id}/verification/confirm", id)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body("{\"code\": \"" + codeMailedTo(reporterEmail) + "\"}")
-                        .exchange()
-                        .returnResult(JsonNode.class);
+                browser()
+                        .post(
+                                "/api/cases/" + id + "/verification/confirm",
+                                "{\"code\": \"" + codeMailedTo(reporterEmail) + "\"}");
         assertThat(confirmed.getStatus()).isEqualTo(HttpStatus.OK);
         assertThat(confirmed.getResponseBody().get("status").asString()).isEqualTo("SUBMITTED");
         return id;
     }
 
     private String status(UUID id) {
-        return http.get()
-                .uri("/api/cases/{id}", id)
-                .exchange()
-                .returnResult(JsonNode.class)
-                .getResponseBody()
-                .get("status")
-                .asString();
+        return browser().get("/api/cases/" + id).getResponseBody().get("status").asString();
     }
 
     private void deliverUntilNothingIsDue() {

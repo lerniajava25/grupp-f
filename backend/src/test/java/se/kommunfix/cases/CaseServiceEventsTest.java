@@ -15,6 +15,8 @@ import se.kommunfix.municipality.MunicipalityService;
 /** {@link CaseService#events}: a case's history, oldest first. Repository mocked. */
 class CaseServiceEventsTest {
 
+    private static final String KEY = CaseKey.generate();
+
     private final CaseRepository repository = mock(CaseRepository.class);
     private final CaseService service =
             new CaseService(repository, mock(MunicipalityService.class));
@@ -30,10 +32,11 @@ class CaseServiceEventsTest {
                         18.0686,
                         UUID.randomUUID());
         stored.changeStatusTo(CaseStatus.SUBMITTED);
+        stored.protectWithKeyHash(CaseKey.hash(KEY));
         UUID id = UUID.randomUUID();
         when(repository.findById(id)).thenReturn(Optional.of(stored));
 
-        List<CaseEventResponse> events = service.events(id);
+        List<CaseEventResponse> events = service.events(id, CaseProof.anonymous(List.of(KEY)));
 
         assertThat(events)
                 .extracting(CaseEventResponse::status)
@@ -46,6 +49,7 @@ class CaseServiceEventsTest {
         UUID id = UUID.randomUUID();
         when(repository.findById(id)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.events(id)).isInstanceOf(CaseNotFoundException.class);
+        assertThatThrownBy(() -> service.events(id, CaseProof.anonymous(List.of(KEY))))
+                .isInstanceOf(CaseNotFoundException.class);
     }
 }

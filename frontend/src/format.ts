@@ -12,3 +12,24 @@ export function formatDateTime(local: string): string {
   const date = new Date(`${local}Z`);
   return Number.isNaN(date.getTime()) ? "" : swedish.format(date);
 }
+
+const moment = new Intl.DateTimeFormat("sv-SE", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/Stockholm",
+});
+const day = new Intl.DateTimeFormat("sv-SE", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "Europe/Stockholm",
+});
+
+/** A moment from the backend (ISO, UTC) in Swedish time: "16 dec. 2026 14:12". */
+export const formatMoment = (iso: string) => moment.format(new Date(iso));
+
+/** Only the day: "16 dec. 2026". */
+export const formatDay = (iso: string) => day.format(new Date(iso));

@@ -30,14 +30,14 @@ public class CaseVerificationService {
     /**
      * Mails a code to the reporter of a draft.
      *
-     * @throws CaseNotFoundException if there is no case with this id
+     * @throws CaseNotFoundException if there is no case with this id, or the proof does not open it
      * @throws IllegalStatusChangeException if the case is no longer a draft
      * @throws MissingReporterException if the case has no reporter
      * @throws se.kommunfix.verification.TooManyCodeMailsException if the address got enough codes
      * @throws se.kommunfix.verification.CodeMailFailedException if the mail could not be sent
      */
-    public void requestCode(UUID id) {
-        verification.sendCode(reporterEmailOfDraft(id));
+    public void requestCode(UUID id, CaseProof proof) {
+        verification.sendCode(reporterEmailOfDraft(id, proof));
     }
 
     /**
@@ -45,20 +45,22 @@ public class CaseVerificationService {
      *
      * @return the case, now SUBMITTED
      * @throws CodeRejectedException if the code is wrong, expired or out of attempts
-     * @throws CaseNotFoundException if there is no case with this id
+     * @throws CaseNotFoundException if there is no case with this id, or the proof does not open it
      * @throws IllegalStatusChangeException if the case is no longer a draft (the code is not used)
      * @throws MissingReporterException if the case has no reporter
      */
-    public CaseResponse confirm(UUID id, String code) {
-        VerificationResult result = verification.confirm(reporterEmailOfDraft(id), code);
+    public CaseResponse confirm(UUID id, String code, CaseProof proof) {
+        VerificationResult result = verification.confirm(reporterEmailOfDraft(id, proof), code);
         if (result != VerificationResult.VERIFIED) {
             throw new CodeRejectedException(result);
         }
         return submission.verifyReporterAndSubmit(id);
     }
 
-    private String reporterEmailOfDraft(UUID id) {
-        Case reported = repository.findById(id).orElseThrow(CaseNotFoundException::new);
+    private String reporterEmailOfDraft(UUID id, CaseProof proof) {
+        Case reported =
+                CaseAccess.require(
+                        repository.findById(id).orElseThrow(CaseNotFoundException::new), proof);
         if (reported.getStatus() != CaseStatus.DRAFT) {
             throw new IllegalStatusChangeException(reported.getStatus(), CaseStatus.SUBMITTED);
         }

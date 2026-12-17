@@ -7,7 +7,8 @@ import type { Recipient } from "./recipient";
 import type { Case, CaseDraft, Reporter } from "./cases";
 import { formatDateTime } from "./format";
 import Icon from "./Icon";
-import { Page } from "./Layout";
+import { Link, Page } from "./Layout";
+import { useSession } from "./session";
 import { devicePosition } from "./geolocation";
 import PinMap from "./PinMap";
 import Receipt from "./Receipt";
@@ -85,6 +86,14 @@ function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter 
   const [municipality, setMunicipality] = useState<Municipality>({ step: "idle" });
   const [sent, setSent] = useState<Case | null>(null);
   const [reporter, setReporter] = useState<Reporter>(initialReporter);
+  // The login state can arrive after the form is shown: take a citizen's email then, unless the
+  // user has already typed one.
+  const [givenEmail, setGivenEmail] = useState(initialReporter.email);
+  if (initialReporter.email !== givenEmail) {
+    setGivenEmail(initialReporter.email);
+    if (!reporter.email) setReporter({ ...reporter, email: initialReporter.email });
+  }
+  const session = useSession();
   const latestUpload = useLatest();
   const latestLookup = useLatest();
   // Only for road categories: Trafikverket on a state road (docs/api-road-owners.md).
@@ -245,6 +254,23 @@ function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter 
       <Page>
         <div className="layout layout--narrow">
           <Receipt initial={sent} />
+          {session?.account === null && (
+            <section className="kf-card card account-offer">
+              <h2 className="kf-h2">Följ dina ärenden</h2>
+              <p className="kf-small kf-muted">
+                Ärendet kan bara öppnas i den här webbläsaren. Med ett konto ser du dina kommande
+                felanmälningar på alla enheter. Det är valfritt – ärendet är redan mottaget.
+              </p>
+              <Link to="/skapa-konto" className="kf-btn kf-btn--secondary kf-btn--block">
+                Skapa konto
+              </Link>
+            </section>
+          )}
+          {session?.account?.role === "CITIZEN" && (
+            <Link to="/mina-arenden" className="kf-btn kf-btn--secondary kf-btn--block account-offer">
+              Till Mina ärenden
+            </Link>
+          )}
           <button
             type="button"
             className="kf-btn kf-btn--ghost kf-btn--block button new-report"

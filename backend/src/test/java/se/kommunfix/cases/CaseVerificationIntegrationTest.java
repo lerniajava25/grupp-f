@@ -5,9 +5,11 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 
+import jakarta.servlet.http.Cookie;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -18,13 +20,13 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
+import se.kommunfix.TestBrowser;
 import se.kommunfix.verification.CodeMailer;
 import tools.jackson.databind.JsonNode;
 
@@ -45,21 +47,24 @@ class CaseVerificationIntegrationTest {
 
     private final String email = "anna." + UUID.randomUUID() + "@example.se";
 
+    /** One browser per test: it keeps the case key of the case it creates, as a real browser. */
+    private TestBrowser browser;
+
+    @BeforeEach
+    void newBrowser() {
+        browser = new TestBrowser(http);
+    }
+
     private EntityExchangeResult<JsonNode> post(String path, String json) {
-        return http.post()
-                .uri(path)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(json)
-                .exchange()
-                .returnResult(JsonNode.class);
+        return browser.post(path, json);
     }
 
     private EntityExchangeResult<JsonNode> post(String path) {
-        return http.post().uri(path).exchange().returnResult(JsonNode.class);
+        return browser.post(path);
     }
 
     private EntityExchangeResult<JsonNode> get(String path) {
-        return http.get().uri(path).exchange().returnResult(JsonNode.class);
+        return browser.get(path);
     }
 
     private String createCase() {
@@ -166,7 +171,9 @@ class CaseVerificationIntegrationTest {
             assertThat(post(caseUrl + "/verification").getStatus()).isEqualTo(HttpStatus.ACCEPTED);
         }
 
-        mvc.perform(MockMvcRequestBuilders.post(caseUrl + "/verification"))
+        mvc.perform(
+                        MockMvcRequestBuilders.post(caseUrl + "/verification")
+                                .cookie(new Cookie(CaseKey.COOKIE, browser.cookie(CaseKey.COOKIE))))
                 .andExpect(MockMvcResultMatchers.status().isTooManyRequests())
                 .andExpect(MockMvcResultMatchers.header().exists("Retry-After"))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.reason").value("TOO_MANY_CODE_MAILS"));

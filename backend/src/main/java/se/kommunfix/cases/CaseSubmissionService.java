@@ -7,8 +7,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Approves (submits) a draft case. Nothing is sent here: the case becomes SUBMITTED and due for
  * delivery at once, and {@link CaseDeliveryService} sends it in the background, retrying by itself.
- * The status change goes through {@link Case#changeStatusTo}, so the rules of {@link CaseStatus}
- * apply and the history is written.
+ * The status change goes through {@link Case#submit}, which accepts only a DRAFT (whatever {@link
+ * CaseStatus} allows) and writes the history.
  *
  * <p>The transaction starts by locking the case's row ({@link CaseRepository#findLockedById}), so
  * two submits of the same case run one after the other and the second one is refused (409). That
@@ -30,17 +30,20 @@ public class CaseSubmissionService {
     /**
      * DRAFT → SUBMITTED, due for delivery now.
      *
-     * @throws CaseNotFoundException if there is no case with this id
+     * @throws CaseNotFoundException if there is no case with this id, or the proof does not open it
      * @throws IllegalStatusChangeException if the case is not a DRAFT
      * @throws ReporterNotVerifiedException if the reporter's email address is not verified
      */
     @Transactional
-    public CaseResponse submit(UUID id) {
-        Case reported = repository.findLockedById(id).orElseThrow(CaseNotFoundException::new);
+    public CaseResponse submit(UUID id, CaseProof proof) {
+        Case reported =
+                CaseAccess.require(
+                        repository.findLockedById(id).orElseThrow(CaseNotFoundException::new),
+                        proof);
         if (reported.getStatus() == CaseStatus.DRAFT && !reported.isReporterVerified()) {
             throw new ReporterNotVerifiedException();
         }
-        reported.changeStatusTo(CaseStatus.SUBMITTED);
+        reported.submit();
         return CaseResponse.from(reported);
     }
 
@@ -59,7 +62,7 @@ public class CaseSubmissionService {
             throw new IllegalStatusChangeException(reported.getStatus(), CaseStatus.SUBMITTED);
         }
         reported.markReporterVerified();
-        reported.changeStatusTo(CaseStatus.SUBMITTED);
+        reported.submit();
         return CaseResponse.from(reported);
     }
 }

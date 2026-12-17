@@ -16,13 +16,16 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import se.kommunfix.user.SecurityConfiguration;
 
 /** POST /api/municipalities/lookup over MockMvc; {@link MunicipalityService} is a mock. */
 @WebMvcTest(controllers = MunicipalityController.class)
+@Import(SecurityConfiguration.class)
 class MunicipalityControllerTest {
 
     private static final String URL = "/api/municipalities/lookup";

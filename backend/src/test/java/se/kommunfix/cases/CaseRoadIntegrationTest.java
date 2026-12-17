@@ -3,6 +3,7 @@ package se.kommunfix.cases;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -12,6 +13,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import se.kommunfix.TestBrowser;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -30,21 +32,25 @@ class CaseRoadIntegrationTest {
     @Autowired private RestTestClient http;
     @Autowired private JdbcTemplate jdbc;
 
+    /** Keeps the case key of the cases it creates, as a real browser. */
+    private TestBrowser browser;
+
+    @BeforeEach
+    void newBrowser() {
+        browser = new TestBrowser(http);
+    }
+
     private EntityExchangeResult<JsonNode> create(String category) {
-        return http.post()
-                .uri("/api/cases")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(
-                        """
-                        {"title": "Potthål", "category": "%s",
-                         "description": "Ett djupt hål i körbanan.", "latitude": %s,
-                         "longitude": %s, "imageKey": "00000000-0000-4000-8000-000000000001",
-                         "reporter": {"firstName": "Anna", "lastName": "Andersson",
-                                      "email": "anna.andersson@example.se"}}
-                        """
-                                .formatted(category, LATITUDE, LONGITUDE))
-                .exchange()
-                .returnResult(JsonNode.class);
+        return browser.post(
+                "/api/cases",
+                """
+                {"title": "Potthål", "category": "%s",
+                 "description": "Ett djupt hål i körbanan.", "latitude": %s,
+                 "longitude": %s, "imageKey": "00000000-0000-4000-8000-000000000001",
+                 "reporter": {"firstName": "Anna", "lastName": "Andersson",
+                              "email": "anna.andersson@example.se"}}
+                """
+                        .formatted(category, LATITUDE, LONGITUDE));
     }
 
     private JsonNode lookup(String category) {
@@ -81,12 +87,7 @@ class CaseRoadIntegrationTest {
                                 String.class,
                                 id))
                 .isEqualTo("STATE E20");
-        JsonNode read =
-                http.get()
-                        .uri("/api/cases/" + id)
-                        .exchange()
-                        .returnResult(JsonNode.class)
-                        .getResponseBody();
+        JsonNode read = browser.get("/api/cases/" + id).getResponseBody();
         assertThat(read.get("recipient")).isEqualTo(recipient);
     }
 

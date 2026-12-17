@@ -28,7 +28,8 @@ import se.kommunfix.verification.TooManyCodeMailsException;
         assignableTypes = {
             CaseController.class,
             CaseSubmissionController.class,
-            CaseVerificationController.class
+            CaseVerificationController.class,
+            StaffCaseController.class
         })
 class CaseProblemHandler {
 
@@ -207,6 +208,20 @@ class CaseProblemHandler {
     private static ProblemDetail reason(ProblemDetail problem, String reason) {
         problem.setProperty("reason", reason);
         return problem;
+    }
+
+    /** Staff "send again" on a case with no municipality to send it to (D4). */
+    @ExceptionHandler(NoMunicipalityException.class)
+    ResponseEntity<ProblemDetail> noMunicipality(
+            NoMunicipalityException e, HttpServletRequest request) {
+        ProblemDetail problem =
+                problem(
+                        HttpStatus.CONFLICT,
+                        "Ärendet kan inte skickas igen",
+                        e.getMessage(),
+                        request.getRequestURI());
+        problem.setProperty("reason", NeedsAttentionCase.Reason.NO_MUNICIPALITY);
+        return respond(problem);
     }
 
     private static ResponseEntity<ProblemDetail> invalidFields(

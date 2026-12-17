@@ -1,6 +1,8 @@
 package se.kommunfix.cases;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -14,18 +16,21 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import se.kommunfix.ai.Category;
 import se.kommunfix.municipality.MunicipalityResponse;
+import se.kommunfix.user.SecurityConfiguration;
 
 /**
  * POST /api/cases/{id}/submit over MockMvc: status codes and problem bodies. {@link
  * CaseSubmissionService} is a mock.
  */
 @WebMvcTest(controllers = CaseSubmissionController.class)
+@Import(SecurityConfiguration.class)
 class CaseSubmissionControllerTest {
 
     private static final UUID ID = UUID.fromString("11111111-1111-4111-8111-111111111111");
@@ -66,7 +71,7 @@ class CaseSubmissionControllerTest {
 
     @Test
     void submitReturnsTheSubmittedCase() throws Exception {
-        when(service.submit(ID)).thenReturn(caseWith(CaseStatus.SUBMITTED));
+        when(service.submit(eq(ID), any())).thenReturn(caseWith(CaseStatus.SUBMITTED));
 
         postTo(CASE_URL + "/submit")
                 .andExpect(status().isOk())
@@ -78,7 +83,7 @@ class CaseSubmissionControllerTest {
 
     @Test
     void submittingACaseThatIsNotADraftIs409() throws Exception {
-        when(service.submit(ID))
+        when(service.submit(eq(ID), any()))
                 .thenThrow(new IllegalStatusChangeException(CaseStatus.SENT, CaseStatus.SUBMITTED));
 
         ResultActions result = postTo(CASE_URL + "/submit");
@@ -90,7 +95,7 @@ class CaseSubmissionControllerTest {
 
     @Test
     void submitOfAnUnknownCaseIs404() throws Exception {
-        when(service.submit(ID)).thenThrow(new CaseNotFoundException());
+        when(service.submit(eq(ID), any())).thenThrow(new CaseNotFoundException());
 
         problem(postTo(CASE_URL + "/submit"), 404, "Ärendet finns inte", CASE_URL + "/submit");
     }

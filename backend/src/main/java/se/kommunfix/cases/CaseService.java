@@ -52,14 +52,15 @@ public class CaseService {
     }
 
     /**
-     * Saves a new draft case in the municipality at its position.
+     * Saves a new draft case in the municipality at its position. A logged-in CITIZEN owns it;
+     * anyone else gets a new case key, of which only the hash is stored.
      *
      * @throws PositionOutsideMunicipalityException if no municipality covers the position (also
      *     names the category if that is unknown too)
      * @throws UnknownCategoryException if the category is not a known category name
      */
     @Transactional
-    public CaseResponse create(CreateCaseRequest request) {
+    public CreatedCase create(CreateCaseRequest request, CaseProof proof) {
         Optional<Category> category = Category.fromText(request.category());
         Municipality municipality =
                 municipalities
@@ -78,7 +79,14 @@ public class CaseService {
                         municipality,
                         reporter(request.reporter()),
                         roadAt(known, request.latitude(), request.longitude()));
-        return CaseResponse.from(repository.save(newCase));
+        String key = null;
+        if (proof.citizenId() != null) {
+            newCase.ownBy(proof.citizenId());
+        } else {
+            key = CaseKey.generate();
+            newCase.protectWithKeyHash(CaseKey.hash(key));
+        }
+        return new CreatedCase(CaseResponse.from(repository.save(newCase)), key);
     }
 
     /**
@@ -118,25 +126,33 @@ public class CaseService {
     }
 
     /**
-     * @throws CaseNotFoundException if there is no case with this id
+     * @throws CaseNotFoundException if there is no case with this id, or the proof does not open it
      */
     @Transactional(readOnly = true)
-    public CaseResponse get(UUID id) {
-        return repository
-                .findById(id)
+    public CaseResponse get(UUID id, CaseProof proof) {
+        Case found = repository.findById(id).orElseThrow(CaseNotFoundException::new);
+        return CaseResponse.from(CaseAccess.require(found, proof));
+    }
+
+    /** The account's own cases, newest first. */
+    @Transactional(readOnly = true)
+    public List<CaseResponse> mine(UUID ownerId) {
+        return repository.findByOwnerIdOrderByCreatedAtDescIdDesc(ownerId).stream()
                 .map(CaseResponse::from)
-                .orElseThrow(CaseNotFoundException::new);
+                .toList();
     }
 
     /**
      * The case's history, oldest first. Read inside the transaction, because the events are loaded
      * from the database only when they are first used (lazy loading).
      *
-     * @throws CaseNotFoundException if there is no case with this id
+     * @throws CaseNotFoundException if there is no case with this id, or the proof does not open it
      */
     @Transactional(readOnly = true)
-    public List<CaseEventResponse> events(UUID id) {
+    public List<CaseEventResponse> events(UUID id, CaseProof proof) {
         Case found = repository.findById(id).orElseThrow(CaseNotFoundException::new);
-        return found.getEvents().stream().map(CaseEventResponse::from).toList();
+        return CaseAccess.require(found, proof).getEvents().stream()
+                .map(CaseEventResponse::from)
+                .toList();
     }
 }

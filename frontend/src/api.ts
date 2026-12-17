@@ -1,4 +1,5 @@
 // The backend API: docs/api-images.md, docs/api-municipalities.md and docs/api-cases.md.
+import { withCsrf } from "./csrf";
 import { isRecipient } from "./recipient";
 import type { Recipient } from "./recipient";
 
@@ -47,7 +48,7 @@ async function post(url: string, init: RequestInit) {
   let response: Response;
   let text: string;
   try {
-    response = await fetch(url, { ...init, method: "POST" });
+    response = await fetch(url, withCsrf({ ...init, method: "POST" }));
     text = await response.text();
   } catch {
     throw new ApiError(OFFLINE, true);
