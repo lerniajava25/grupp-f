@@ -19,6 +19,14 @@ const EMPTY_REPORTER = { firstName: "", lastName: "", email: "", phone: "", addr
 export default function Root() {
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
   const [path, setPath] = useState(() => window.location.pathname);
+  // The report form starts over when someone logs in or out, not when the first answer of
+  // /api/me arrives: a photo chosen while it loads must stay.
+  const [formOf, setFormOf] = useState<Account | null | undefined>(undefined);
+  const [form, setForm] = useState(0);
+  if (account !== formOf) {
+    setFormOf(account);
+    if (formOf !== undefined && formOf?.email !== account?.email) setForm(form + 1);
+  }
 
   const refresh = useCallback(async () => {
     try {
@@ -59,21 +67,22 @@ export default function Root() {
     [account, path, navigate, refresh, logout],
   );
 
-  return <SessionContext.Provider value={session}>{pageFor(path, account, navigate)}</SessionContext.Provider>;
+  return <SessionContext.Provider value={session}>{pageFor(path, account, navigate, form)}</SessionContext.Provider>;
 }
 
 function pageFor(
   path: string,
   account: Account | null | undefined,
   navigate: (to: string) => void,
+  form: number,
 ) {
   switch (path) {
     case "/":
       // A citizen's email is filled in; the code step still confirms it (accounts have no email
-      // verification). The key resets the form when someone else logs in.
+      // verification). The key resets the form when someone logs in or out.
       return (
         <App
-          key={account?.email ?? "guest"}
+          key={form}
           reporter={account?.role === "CITIZEN" ? { ...EMPTY_REPORTER, email: account.email } : undefined}
         />
       );

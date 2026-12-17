@@ -396,6 +396,38 @@ describe("the report form", () => {
     expect(within(details()).getByLabelText("Förnamn")).toHaveValue("");
   });
 
+  it("keeps what was filled in while the login state was loading", async () => {
+    let answer: (response: Response) => void = () => {};
+    routes["GET /api/me"] = () => new Promise<Response>((resolve) => (answer = resolve));
+    at("/");
+    const details = () => screen.getByRole("group", { name: "Dina uppgifter" });
+    fireEvent.change(within(details()).getByLabelText("Förnamn"), { target: { value: "Anna" } });
+
+    await waitFor(() => expect(calls("GET /api/me")).toHaveLength(1));
+    await act(async () => answer(Response.json({ email: "anna@example.se", role: "CITIZEN" })));
+
+    await waitFor(() =>
+      expect(within(details()).getByLabelText("E-post")).toHaveValue("anna@example.se"),
+    );
+    expect(within(details()).getByLabelText("Förnamn")).toHaveValue("Anna");
+  });
+
+  it("does not replace an email the user typed while the login state was loading", async () => {
+    let answer: (response: Response) => void = () => {};
+    routes["GET /api/me"] = () => new Promise<Response>((resolve) => (answer = resolve));
+    at("/");
+    const details = () => screen.getByRole("group", { name: "Dina uppgifter" });
+    fireEvent.change(within(details()).getByLabelText("E-post"), {
+      target: { value: "annan@example.se" },
+    });
+
+    await waitFor(() => expect(calls("GET /api/me")).toHaveLength(1));
+    await act(async () => answer(Response.json({ email: "anna@example.se", role: "CITIZEN" })));
+
+    await waitFor(() => expect(within(bar()).getByRole("button", { name: "Logga ut" })).toBeVisible());
+    expect(within(details()).getByLabelText("E-post")).toHaveValue("annan@example.se");
+  });
+
   it("answers an unknown path with a page that says so", async () => {
     routes["GET /api/me"] = notLoggedIn;
     at("/finns-inte");

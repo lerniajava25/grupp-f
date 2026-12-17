@@ -86,6 +86,13 @@ function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter 
   const [municipality, setMunicipality] = useState<Municipality>({ step: "idle" });
   const [sent, setSent] = useState<Case | null>(null);
   const [reporter, setReporter] = useState<Reporter>(initialReporter);
+  // The login state can arrive after the form is shown: take a citizen's email then, unless the
+  // user has already typed one.
+  const [givenEmail, setGivenEmail] = useState(initialReporter.email);
+  if (initialReporter.email !== givenEmail) {
+    setGivenEmail(initialReporter.email);
+    if (!reporter.email) setReporter({ ...reporter, email: initialReporter.email });
+  }
   const session = useSession();
   const latestUpload = useLatest();
   const latestLookup = useLatest();
