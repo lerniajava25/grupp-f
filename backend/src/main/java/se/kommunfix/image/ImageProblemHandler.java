@@ -54,7 +54,7 @@ class ImageProblemHandler {
 
     /** The AI saw a face or a licence plate: the image was not stored, or has been deleted. */
     @ExceptionHandler(ImageRejectedException.class)
-    ResponseEntity<ProblemDetail> rejected(ImageRejectedException e, HttpServletRequest request) {
+    ResponseEntity<ProblemDetail> rejected(HttpServletRequest request) {
         return ResponseEntity.of(
                         problem(
                                 HttpStatus.UNPROCESSABLE_CONTENT,
@@ -67,7 +67,7 @@ class ImageProblemHandler {
 
     /** "Kör AI igen" on an image that a case already uses: refused, and the image is kept. */
     @ExceptionHandler(ImageInUseException.class)
-    ResponseEntity<ProblemDetail> inUse(ImageInUseException e, HttpServletRequest request) {
+    ResponseEntity<ProblemDetail> inUse(HttpServletRequest request) {
         return ResponseEntity.of(
                         problem(
                                 HttpStatus.CONFLICT,
