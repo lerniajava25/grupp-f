@@ -46,6 +46,15 @@ public class ImageController {
     }
 
     /**
+     * "Kör AI igen": asks the AI again about a stored image, without a new upload. Counts toward
+     * the analysis rate limit.
+     */
+    @PostMapping("/{objectKey}/suggestion")
+    public SuggestionResponse suggestAgain(@PathVariable String objectKey) {
+        return new SuggestionResponse(service.suggestAgain(objectKey).orElse(null));
+    }
+
+    /**
      * Streams a stored JPEG from Garage through the backend, so Garage stays internal. Not
      * protected yet (there is no login); see docs/security.md.
      */

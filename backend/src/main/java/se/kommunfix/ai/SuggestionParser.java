@@ -10,9 +10,10 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Parses the model's answer into a {@link CaseSuggestion}. Strict JSON: exactly one object
  * (optionally inside one ```json code fence), with string "title" (not blank) and "description" and
- * boolean "isIssue". Unknown or missing category becomes "Övrigt"; text is normalised, licence
- * plates are redacted and overlong text is trimmed. Anything else gives an empty result: this
- * method never throws.
+ * boolean "isIssue". "containsFace" and "containsLicensePlate" must be booleans when present; a
+ * missing one counts as false, so an answer without them works as before. Unknown or missing
+ * category becomes "Övrigt"; text is normalised, licence plates are redacted and overlong text is
+ * trimmed. Anything else gives an empty result: this method never throws.
  */
 public final class SuggestionParser {
 
@@ -63,6 +64,11 @@ public final class SuggestionParser {
         if (cleanTitle.isEmpty()) {
             return Optional.empty();
         }
+        Optional<Boolean> face = flag(node, "containsFace");
+        Optional<Boolean> plate = flag(node, "containsLicensePlate");
+        if (face.isEmpty() || plate.isEmpty()) {
+            return Optional.empty();
+        }
         JsonNode category = node.get("category");
         Category parsedCategory =
                 category != null && category.isString()
@@ -73,7 +79,18 @@ public final class SuggestionParser {
                         cleanTitle,
                         clean(description.asString(), MAX_DESCRIPTION),
                         parsedCategory,
-                        isIssue.asBoolean()));
+                        isIssue.asBoolean(),
+                        face.get(),
+                        plate.get()));
+    }
+
+    /** False when missing, the value when a boolean, empty (an unusable answer) otherwise. */
+    private static Optional<Boolean> flag(JsonNode node, String name) {
+        JsonNode value = node.get(name);
+        if (value == null) {
+            return Optional.of(false);
+        }
+        return value.isBoolean() ? Optional.of(value.asBoolean()) : Optional.empty();
     }
 
     /** Normalises whitespace, redacts licence plates and trims to {@code max} characters. */

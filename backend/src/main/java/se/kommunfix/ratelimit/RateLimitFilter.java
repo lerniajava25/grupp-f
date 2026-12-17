@@ -10,15 +10,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.UrlPathHelper;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Limits how often one client may analyse an image ({@code POST /api/images/analyze}) and create a
- * case ({@code POST /api/cases}). Over the limit: 429 as a problem detail with a {@code
- * Retry-After} header, and the request never reaches the controller. Every other request passes.
+ * Limits how often one client may analyse an image ({@code POST /api/images/analyze}, and "Kör AI
+ * igen" {@code POST /api/images/{objectKey}/suggestion} in the same count) and create a case
+ * ({@code POST /api/cases}). Over the limit: 429 as a problem detail with a {@code Retry-After}
+ * header, and the request never reaches the controller. Every other request passes.
  *
  * <p>The client is {@code CF-Connecting-IP}, set by Cloudflare to the visitor's address, when
  * present; otherwise the remote address. Addresses are personal data: they are never logged or
@@ -30,8 +32,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     static final String CLIENT_HEADER = "CF-Connecting-IP";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    /** One limited endpoint; {@code name} keeps their counts apart. */
-    private record Rule(String method, String path, String name, int limit) {}
+    /** One limited endpoint; endpoints with the same {@code name} share one count. */
+    private record Rule(String method, Pattern path, String name, int limit) {}
 
     private final List<Rule> rules;
     private final SlidingWindowRateLimiter limiter;
@@ -41,12 +43,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 List.of(
                         new Rule(
                                 "POST",
-                                "/api/images/analyze",
+                                Pattern.compile(Pattern.quote("/api/images/analyze")),
                                 "image-analysis",
                                 properties.imageAnalysisPerMinute()),
                         new Rule(
                                 "POST",
-                                "/api/cases",
+                                Pattern.compile("/api/images/[^/]+/suggestion"),
+                                "image-analysis",
+                                properties.imageAnalysisPerMinute()),
+                        new Rule(
+                                "POST",
+                                Pattern.compile(Pattern.quote("/api/cases")),
                                 "case-creation",
                                 properties.caseCreationPerMinute()));
         this.limiter = limiter;
@@ -73,7 +80,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private Optional<Rule> ruleFor(HttpServletRequest request) {
         String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
         return rules.stream()
-                .filter(r -> r.method().equals(request.getMethod()) && r.path().equals(path))
+                .filter(r ->
+                        r.method().equals(request.getMethod()) && r.path().matcher(path).matches())
                 .findFirst();
     }
 

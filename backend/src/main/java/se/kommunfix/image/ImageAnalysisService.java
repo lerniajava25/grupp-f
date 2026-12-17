@@ -1,5 +1,7 @@
 package se.kommunfix.image;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
@@ -22,6 +24,7 @@ import se.kommunfix.storage.ImageType;
 import se.kommunfix.storage.ImageValidator;
 import se.kommunfix.storage.InvalidImageException;
 import se.kommunfix.storage.StorageService;
+import se.kommunfix.storage.StorageUnavailableException;
 import se.kommunfix.storage.StoredImage;
 import se.kommunfix.storage.StoredObject;
 
@@ -34,10 +37,13 @@ import se.kommunfix.storage.StoredObject;
  *   <li>convert HEIC to JPEG ({@link HeicConverter}),
  *   <li>convert it to an upright JPEG of at most 2560 px, quality 0.88, without any metadata
  *       ({@link JpegNormalizer#forStorage()}), and store only that JPEG,
- *   <li>make the AI copy from the stored JPEG; the AI never gets GPS or other metadata.
+ *   <li>make the AI copy from that JPEG; the AI never gets GPS or other metadata,
+ *   <li>store the JPEG, unless the AI saw a recognisable face or a readable licence plate: then
+ *       nothing is stored and the upload is refused ({@link ImageRejectedException}).
  * </ol>
  *
- * An AI failure only means {@code suggestion: null}, never an error response.
+ * An AI failure only means {@code suggestion: null}, never an error response and never a rejection.
+ * {@link #suggestAgain} asks the AI again about a stored image ("Kör AI igen").
  */
 @Service
 @Import(ImageConfiguration.class)
@@ -115,6 +121,11 @@ public class ImageAnalysisService {
         String type = heic ? "image/heic" : validate(bytes, contentType).contentType();
         ImageMetadata metadata = metadataService.extract(bytes);
         NormalizedImage normalized = normalize(bytes, type, heic);
+        CaseSuggestion suggestion = suggestion(normalized.jpeg(), NormalizedImage.CONTENT_TYPE);
+        if (suggestion != null && suggestion.showsPersonOrPlate()) {
+            LOG.info("Upload rejected: the AI saw a face or a licence plate; nothing was stored");
+            throw new ImageRejectedException();
+        }
         StoredImage stored = storageService.store(normalized.jpeg(), NormalizedImage.CONTENT_TYPE);
         LOG.info(
                 "Stored image: {} {}x{} -> JPEG {}x{}, {} bytes (original not stored)",
@@ -133,7 +144,47 @@ public class ImageAnalysisService {
                 metadata.capturedAt().orElse(null),
                 metadata.orientation().orElse(null),
                 locations.resolve(metadata, device, uploadedAt),
-                suggestion(normalized.jpeg(), stored.contentType()));
+                suggestion);
+    }
+
+    /**
+     * Asks the AI again about a stored image ("Kör AI igen"). The AI copy is made again from the
+     * stored JPEG: nothing is uploaded or stored. If the AI now sees a recognisable face or a
+     * readable licence plate, the stored image is deleted.
+     *
+     * @return the new suggestion, or empty if the AI gave no usable answer
+     * @throws InvalidImageKeyException if the key is not a canonical UUID
+     * @throws ImageNotFoundException if there is no such image
+     * @throws ImageRejectedException if the image shows a face or a licence plate (it is deleted)
+     * @throws StorageUnavailableException if Garage fails, also when deleting
+     */
+    public Optional<CaseSuggestion> suggestAgain(String objectKey) {
+        byte[] jpeg = read(open(objectKey));
+        CaseSuggestion suggestion = suggestion(jpeg, NormalizedImage.CONTENT_TYPE);
+        if (suggestion != null && suggestion.showsPersonOrPlate()) {
+            delete(objectKey);
+            LOG.info("Stored image rejected: the AI saw a face or a licence plate; it was deleted");
+            throw new ImageRejectedException();
+        }
+        return Optional.ofNullable(suggestion);
+    }
+
+    private static byte[] read(StoredObject stored) {
+        try (stored;
+                InputStream in = stored.content()) {
+            return in.readAllBytes();
+        } catch (IOException e) {
+            throw new StorageUnavailableException(e);
+        }
+    }
+
+    private void delete(String objectKey) {
+        try {
+            storageService.delete(objectKey);
+        } catch (RuntimeException e) {
+            LOG.error("Could not delete a rejected image ({})", e.getClass().getSimpleName());
+            throw new StorageUnavailableException(e);
+        }
     }
 
     /**
@@ -184,8 +235,8 @@ public class ImageAnalysisService {
     }
 
     /**
-     * Only the stored JPEG goes to the AI service (which makes a smaller copy), never the metadata.
-     * Without an AI service, or when it fails, there is no suggestion.
+     * Only the normalised JPEG goes to the AI service (which makes a smaller copy), never the
+     * metadata. Without an AI service, or when it fails, there is no suggestion.
      */
     private CaseSuggestion suggestion(byte[] storedJpeg, String contentType) {
         CaseSuggestionService service = suggestions.getIfAvailable();

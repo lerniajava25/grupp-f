@@ -5,7 +5,9 @@
 Uploads one image, reads its metadata (EXIF/GPS), stores a **normalised JPEG** of it **privately**
 in object storage (Garage, S3 API) and asks the AI for a case suggestion (title, description,
 category). Returns the stored object, the metadata and the suggestion. **The original upload is
-never stored** (GDPR data minimisation).
+never stored** (GDPR data minimisation). **An image with a recognisable face or a readable licence
+plate is refused** with `422` and nothing is stored ([rejection](#images-with-a-person-or-a-licence-plate)).
+A new suggestion for a stored image: [`POST /api/images/{objectKey}/suggestion`](#post-apiimagesobjectkeysuggestion).
 
 Implementation: `se.kommunfix.image` (`ImageController` → `ImageAnalysisService` →
 `MetadataService` + `se.kommunfix.imaging.JpegNormalizer` + `StorageService` +
@@ -14,7 +16,8 @@ Implementation: `se.kommunfix.image` (`ImageController` → `ImageAnalysisServic
 **Try it:** with the frontend or with curl, see README, "Testa själv". There is no Swagger UI or
 OpenAPI document (removed, see [security.md](security.md)): this page is the API's documentation.
 
-**Rate limit:** at most 20 uploads a minute per client. Over the limit: `429` with the title
+**Rate limit:** at most 20 uploads a minute per client, counted together with
+[`POST /api/images/{objectKey}/suggestion`](#post-apiimagesobjectkeysuggestion). Over the limit: `429` with the title
 `För många försök, vänta en stund` and a `Retry-After` header in seconds ([security.md](security.md)).
 
 ### Request
@@ -104,7 +107,10 @@ user has probably left the place.
 | `category` | string | One of: `Gator och vägar`, `Gatubelysning`, `Parker och grönområden`, `Träd och vegetation`, `Klotter och skadegörelse`, `Nedskräpning och avfall`, `Skyltar och trafiksignaler`, `Vatten och avlopp`, `Snö och halka`, `Övrigt`. Unknown answers become `Övrigt`. |
 | `isIssue` | boolean | `false` if the image shows no problem in a public space. |
 
-The suggestion is only a suggestion: the user reviews and edits it before sending the case.
+The suggestion is only a suggestion: the user reviews and edits it before sending the case. The
+model's answer also has `containsFace` and `containsLicensePlate` (see [the
+rejection](#images-with-a-person-or-a-licence-plate)); they are never in the response, because an
+image where either is `true` is refused.
 
 - **AI provider:** Gemini (Google GenAI through Spring AI, model `GEMINI_MODEL`, default
   `gemini-3.8-flash`) when `GOOGLE_API_KEY` is set. See the README for keys and GDPR.
@@ -180,6 +186,7 @@ Errors are [RFC 7807](https://www.rfc-editor.org/rfc/rfc7807) problem details wi
 | 400 | `Ogiltig bild` | The declared content type does not match the file's content. | `CONTENT_MISMATCH` |
 | 400 | `Ogiltig bild` | Valid signature, but the image cannot be decoded (e.g. a truncated file). | `UNREADABLE` |
 | 413 | `Bilden är för stor` | Larger than 10 MB. Usually rejected while uploading (multipart limit, no `reason`); `reason: TOO_LARGE` if it got through to validation. | – / `TOO_LARGE` |
+| 422 | `Bilden visar en person eller en registreringsskylt` | The AI saw a recognisable face or a readable licence plate. Nothing was stored ([rejection](#images-with-a-person-or-a-licence-plate)). | – |
 | 503 | `HEIC kan inte konverteras just nu` | `heif-convert` is missing (e.g. the backend runs outside Docker) or took too long. JPEG, PNG and WebP still work. | – |
 
 `detail` explains the problem in English and never echoes client input (no filenames or positions).
@@ -240,11 +247,40 @@ curl -sS -X POST http://localhost:8080/api/images/analyze \
 The backend needs the storage settings from `.env` (`S3_*`, see `infra/garage/README.md`).
 `GOOGLE_API_KEY` is optional (without it the placeholder suggestion is returned).
 
+### Images with a person or a licence plate
+
+The model answers two more booleans besides the suggestion:
+
+| Field | `true` when |
+|-------|-------------|
+| `containsFace` | The image shows a **recognisable human face**. A person far away or from behind does not count. |
+| `containsLicensePlate` | The image shows a **readable licence plate**. |
+
+If either is `true`, on an upload or on [`POST /api/images/{objectKey}/suggestion`](#post-apiimagesobjectkeysuggestion):
+
+- **On an upload**, the image is **never stored**. The AI looks at it before storage, so nothing is
+  written to Garage.
+- **On "Kör AI igen"**, the **stored image is deleted** from Garage. It is the only object: the AI
+  copy is never stored, it is made again from the stored JPEG for each call.
+- **No case is created.** The answer is `422` problem+json with the title `Bilden visar en person
+  eller en registreringsskylt`. The page says "Bilden visar en person eller en registreringsskylt. Ta
+  en ny bild utan dem och försök igen.", removes the image and lets the user choose a new one.
+- **If the AI gives no usable answer**, nothing is rejected: `suggestion: null` as before, and the page
+  offers "Kör AI igen".
+- **An answer without the two fields** counts as `false` for both, so an answer in the old format
+  works as before. A value that is not a boolean makes the whole answer unusable (`suggestion: null`).
+- The licence plate redaction in the suggestion's text (`LicensePlateRedactor`) is unchanged.
+
+Tests never send an image of a person or a plate to Gemini: they use a stub analyzer that returns
+the flags without looking at the image. The backend logs only that an image was rejected, never
+which flag or the object key.
+
 ### The prompt
 
 The instruction is `backend/src/main/resources/ai/case-suggestion-prompt.txt` (Swedish). Besides
 the format rules (JSON only, title at most 60 and description at most 400 characters, no people or
-licence plates), it asks the model to pick **the single most serious defect**:
+licence plates in the text, and `containsFace`/`containsLicensePlate` as defined
+[above](#images-with-a-person-or-a-licence-plate)), it asks the model to pick **the single most serious defect**:
 
 - **Safety risks first:** holes, cracks, potholes, trip hazards, broken paving, missing covers.
 - **Cosmetic wear** (faded markings, dirt) only when there is no safety risk.
@@ -314,6 +350,37 @@ GOOGLE_API_KEY=... GEMINI_MODEL=gemini-3.5-flash-lite GEMINI_SMOKE_IMAGE=/path/t
 
 It passes when Gemini returns a usable suggestion and prints it. A failure means an invalid key,
 an unknown model, a timeout or a used-up quota (HTTP 429); the log names the exception type only.
+
+## `POST /api/images/{objectKey}/suggestion`
+
+**"Kör AI igen":** asks the AI again for a suggestion about an image that is already stored, for
+when the AI did not answer or the user is not happy with the suggestion. Nothing is uploaded and
+nothing new is stored: the AI copy is made again from the stored JPEG, as on upload. No body.
+
+```bash
+curl -sS -X POST http://localhost:8080/api/images/<objectKey>/suggestion
+```
+
+`200 OK`:
+
+```json
+{ "suggestion": { "title": "Potthål i körbanan", "description": "…", "category": "Gator och vägar", "isIssue": true } }
+```
+
+`suggestion` is the same object as in the upload's answer, or `null` when the AI gave no usable
+answer (the image is kept). The page replaces only category, title and description with it, never
+the place, the time or the reporter's details.
+
+| Status | `title` | When |
+|--------|---------|------|
+| 400 | `Ogiltig bildnyckel` | The key is not a canonical UUID. Storage is not asked. |
+| 404 | `Bilden finns inte` | No stored image with this key (e.g. already rejected and deleted). |
+| 422 | `Bilden visar en person eller en registreringsskylt` | The AI saw a recognisable face or a readable licence plate: the stored image **has been deleted** ([rejection](#images-with-a-person-or-a-licence-plate)). |
+| 429 | `För många försök, vänta en stund` | **Counts toward the same limit as uploads:** 20 a minute per client for both together. |
+| 503 | `Bildlagringen svarar inte` | Garage failed, also while deleting a rejected image (then no suggestion is returned). |
+
+Like `GET /api/images/{objectKey}`, anyone who knows the key may call it (no login yet,
+[security.md](security.md)).
 
 ## `GET /api/images/{objectKey}`
 
