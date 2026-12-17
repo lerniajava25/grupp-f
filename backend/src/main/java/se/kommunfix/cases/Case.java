@@ -104,8 +104,8 @@ public class Case {
 
     /**
      * The owning account (column {@code owner_id}, migration V8): set for a case a logged-in
-     * citizen reports. A case has an owner or a key hash, never both; a case from before V8 has
-     * neither.
+     * citizen reports, or when a citizen claims an anonymous case ({@link #claimBy}). A case has an
+     * owner or a key hash, never both; a case from before V8 has neither.
      */
     private UUID ownerId;
 
@@ -322,6 +322,24 @@ public class Case {
     void protectWithKeyHash(byte[] hash) {
         requireNoProofYet();
         this.keyHash = hash.clone();
+    }
+
+    /**
+     * An anonymous case moves into an account (docs/api-cases.md, claim): the account becomes the
+     * owner and the key stops working, in any status. The caller has already checked the key.
+     *
+     * @throws CaseAlreadyOwnedException if the case has an owner (nothing changes)
+     * @throws CaseNotFoundException if the case has no key either (a case from before V10)
+     */
+    void claimBy(UUID owner) {
+        if (ownerId != null) {
+            throw new CaseAlreadyOwnedException();
+        }
+        if (keyHash == null) {
+            throw new CaseNotFoundException();
+        }
+        this.ownerId = owner;
+        this.keyHash = null;
     }
 
     private void requireNoProofYet() {

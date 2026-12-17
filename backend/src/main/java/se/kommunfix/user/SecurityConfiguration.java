@@ -79,6 +79,10 @@ public class SecurityConfiguration {
                                 .permitAll()
                                 .requestMatchers(HttpMethod.POST, "/api/recipients/lookup")
                                 .permitAll()
+                                // Moving an anonymous case into an account: a citizen's own
+                                // action. The case key is checked by the endpoint.
+                                .requestMatchers(HttpMethod.POST, "/api/cases/*/claim")
+                                .hasRole(Role.CITIZEN.name())
                                 .requestMatchers("/api/cases", "/api/cases/**")
                                 .permitAll()
                                 // Swagger is removed (#55): open, so that these answer 404 like

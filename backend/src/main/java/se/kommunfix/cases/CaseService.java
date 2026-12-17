@@ -134,6 +134,34 @@ public class CaseService {
         return CaseResponse.from(CaseAccess.require(found, proof));
     }
 
+    /**
+     * Moves an anonymous case into the citizen's account: the proof must hold the case's key
+     * (constant-time check, {@link CaseAccess}). The row is locked, so two claims at once give one
+     * owner. Works in any status. Nothing is logged (the proof holds keys).
+     *
+     * @throws CaseNotFoundException if there is no case with this id, the proof's keys do not open
+     *     it, or another account owns it (never a hint that the case exists)
+     * @throws CaseAlreadyOwnedException if the case is already in the caller's account
+     * @throws IllegalArgumentException if the proof is not a citizen's (the security layer only
+     *     lets a CITIZEN through)
+     */
+    @Transactional
+    public CaseResponse claim(UUID id, CaseProof proof) {
+        if (proof.citizenId() == null) {
+            throw new IllegalArgumentException("Only a logged-in citizen can claim a case.");
+        }
+        Case found = repository.findLockedById(id).orElseThrow(CaseNotFoundException::new);
+        if (found.getOwnerId() != null) {
+            if (found.getOwnerId().equals(proof.citizenId())) {
+                throw new CaseAlreadyOwnedException();
+            }
+            throw new CaseNotFoundException();
+        }
+        CaseAccess.require(found, proof);
+        found.claimBy(proof.citizenId());
+        return CaseResponse.from(found);
+    }
+
     /** The account's own cases, newest first. */
     @Transactional(readOnly = true)
     public List<CaseResponse> mine(UUID ownerId) {

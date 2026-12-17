@@ -116,6 +116,15 @@ export async function myCases(): Promise<Case[]> {
   return body as Case[];
 }
 
+/** Moves the guest's case (its key is this browser's cookie) into the logged-in account. */
+export async function claimCase(id: string): Promise<void> {
+  const { status, ok, body } = await call(`/api/cases/${encodeURIComponent(id)}/claim`, {
+    method: "POST",
+  });
+  // 409: it is already in this account, which is what was asked for.
+  if (!ok && !(status === 409 && body.reason === "ALREADY_OWNED")) throw errorOf(status, body);
+}
+
 /** Every case that needs attention, oldest first (staff only). */
 export async function needsAttention(): Promise<NeedsAttentionCase[]> {
   const { status, ok, body } = await call("/api/staff/cases/needs-attention");

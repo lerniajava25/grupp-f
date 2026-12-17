@@ -3,6 +3,7 @@ package se.kommunfix.cases;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
@@ -72,10 +73,32 @@ public class CaseController {
         return service.events(id, CaseProof.of(http, principal));
     }
 
+    /**
+     * A logged-in CITIZEN (SecurityConfiguration; session and CSRF token) who holds the case's key
+     * cookie moves the anonymous case into the account. The key is cleared, so its cookie is
+     * expired in the same answer.
+     */
+    @PostMapping("/{id}/claim")
+    public ResponseEntity<CaseResponse> claim(
+            @PathVariable UUID id,
+            HttpServletRequest http,
+            @AuthenticationPrincipal AccountPrincipal principal) {
+        CaseResponse claimed = service.claim(id, CaseProof.of(http, principal));
+        return ResponseEntity.ok()
+                .header(
+                        HttpHeaders.SET_COOKIE,
+                        keyCookie("/api/cases/" + claimed.id(), "", Duration.ZERO).toString())
+                .body(claimed);
+    }
+
     private ResponseCookie keyCookie(String casePath, String key) {
+        return keyCookie(casePath, key, cookies.caseKeyMaxAge());
+    }
+
+    private ResponseCookie keyCookie(String casePath, String key, Duration maxAge) {
         return ResponseCookie.from(CaseKey.COOKIE, key)
                 .path(casePath)
-                .maxAge(cookies.caseKeyMaxAge())
+                .maxAge(maxAge)
                 .httpOnly(true)
                 .secure(cookies.secure())
                 .sameSite("Strict")

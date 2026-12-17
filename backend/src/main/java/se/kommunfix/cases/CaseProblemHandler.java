@@ -205,6 +205,20 @@ class CaseProblemHandler {
                         "CODE_MAIL_FAILED"));
     }
 
+    /** A claim of a case that is already in the caller's account. */
+    @ExceptionHandler(CaseAlreadyOwnedException.class)
+    ResponseEntity<ProblemDetail> alreadyOwned(
+            CaseAlreadyOwnedException e, HttpServletRequest request) {
+        return respond(
+                reason(
+                        problem(
+                                HttpStatus.CONFLICT,
+                                "Ärendet finns redan på ditt konto",
+                                e.getMessage(),
+                                request.getRequestURI()),
+                        "ALREADY_OWNED"));
+    }
+
     private static ProblemDetail reason(ProblemDetail problem, String reason) {
         problem.setProperty("reason", reason);
         return problem;

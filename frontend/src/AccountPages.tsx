@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { AuthError, login, register } from "./auth";
+import { claimPending } from "./claim";
 import Icon from "./Icon";
 import { Link, Page } from "./Layout";
 import { homeOf, useSession } from "./session";
@@ -174,8 +175,10 @@ export function LoginPage() {
     event.preventDefault();
     void run(async () => {
       await login(email.trim(), password);
+      // A case from the receipt is claimed before Mina ärenden reads the list.
+      const notice = await claimPending();
       const account = await session.refresh();
-      if (account) session.navigate(homeOf(account));
+      if (account) session.navigate(homeOf(account), notice ?? undefined);
     });
   };
 
@@ -231,8 +234,9 @@ export function RegisterPage() {
     event.preventDefault();
     void run(async () => {
       await register(email.trim(), password);
+      const notice = await claimPending();
       const account = await session.refresh();
-      if (account) session.navigate(homeOf(account));
+      if (account) session.navigate(homeOf(account), notice ?? undefined);
     });
   };
 

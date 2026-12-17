@@ -698,3 +698,13 @@ form > .new-report {
 .not-found__action {
   margin-top: var(--kf-space-4);
 }
+
+/* The receipt's offer to keep the case on an account, and the form's "log in first" line. */
+.account-offer__login {
+  margin-top: var(--kf-space-3);
+  text-align: center;
+}
+
+.login-first {
+  margin-top: var(--kf-space-2);
+}

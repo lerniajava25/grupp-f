@@ -47,6 +47,18 @@ export default function MyCasesPage() {
           )}
         </div>
 
+        <div aria-live="polite">
+          {session.notice && (
+            <div
+              className={`kf-alert kf-alert--${session.notice.kind === "success" ? "success" : "info"}`}
+              role="status"
+            >
+              <Icon name={session.notice.kind === "success" ? "check" : "warning"} />
+              <p>{session.notice.text}</p>
+            </div>
+          )}
+        </div>
+
         {load.step === "loading" && (
           <p role="status" className="kf-small kf-muted loading">
             <span className="kf-spinner" aria-hidden="true" />

@@ -276,7 +276,24 @@ recipient when it is created with the same position and category.
 
 The logged-in citizen's own cases, newest first: an array of [case objects](#the-case-object).
 `401 Inte inloggad` without a login, `403 Åtkomst nekad` for staff. Cases reported anonymously,
-even by the same person, are not in it.
+even by the same person, are not in it until they are claimed (below).
+
+## `POST /api/cases/{id}/claim`
+
+Moves an anonymous case into the caller's account, in any status. Needs a logged-in **CITIZEN**
+(session and CSRF token) **and** the case's key cookie (the browser that reported the case sends it
+by itself). No body.
+
+| Status | `title` | When |
+|--------|---------|------|
+| 200 | – | The account is now the owner. The body is the [case object](#the-case-object). The key is cleared in the database and the answer expires the `KF_CASE_KEY` cookie (`Max-Age=0`); from now on only the account opens the case. |
+| 401 | `Inte inloggad` | Not logged in. |
+| 403 | `Åtkomst nekad` / `Säkerhetstoken saknas` | Staff, or the CSRF token is missing. |
+| 404 | `Ärendet finns inte` | Unknown id, wrong or missing key, or the case belongs to another account: all the same answer, so it never shows that a case exists. |
+| 409 | `Ärendet finns redan på ditt konto` | The case is already in the caller's account (`reason`: `ALREADY_OWNED`). |
+
+The key is compared in constant time (`CaseAccess`), the row is locked (two claims at once give one
+owner), and neither the key nor an email address is logged.
 
 ## `GET /api/staff/cases/needs-attention`
 

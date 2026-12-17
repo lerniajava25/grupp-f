@@ -17,6 +17,11 @@ cases) and staff in **Personal** (`/personal`, the cases that need attention, wi
 after a confirmation). "Skapa konto" makes a citizen account. A logged-in citizen still gets the
 email code before the case is submitted: accounts have no email verification. A guest's case is
 opened by the case key cookie of the browser that created it ([api-cases.md](api-cases.md#who-may-open-a-case)).
+A guest can move that case into an account afterwards: the receipt offers "Skapa konto" and "Har du
+redan konto? Logga in"; after either, the case is claimed (`POST /api/cases/{id}/claim`) and shows in
+Mina ärenden with "Ärendet har lagts till på ditt konto." Only the case id is carried through the
+login (sessionStorage), never the key. The report form tells a logged-out user "Logga in först, så
+sparas ärendet på ditt konto."
 The staff account comes from `KOMMUNFIX_STAFF_EMAIL` and `KOMMUNFIX_STAFF_PASSWORD` in `.env`.
 
 ## Run or switch version
