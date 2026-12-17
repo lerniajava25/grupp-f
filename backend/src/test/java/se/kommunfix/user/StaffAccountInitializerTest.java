@@ -55,6 +55,7 @@ class StaffAccountInitializerTest {
                 .hasMessageContaining("KOMMUNFIX_STAFF_EMAIL")
                 .hasMessageNotContaining(PASSWORD);
         verify(accounts, never()).create(any(), any(), any());
+        assertThat(output).doesNotContain(EMAIL).doesNotContain(PASSWORD);
     }
 
     @Test
