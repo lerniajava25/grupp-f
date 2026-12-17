@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { FINAL_STATUSES, getCase, statusText } from "./cases";
-import type { Case, CaseStatus } from "./cases";
+import { FINAL_STATUSES, getCase } from "./cases";
+import type { Case } from "./cases";
 import Icon from "./Icon";
-import type { IconName } from "./Icon";
+import StatusBadge from "./status";
 import { PRIVATE_ROAD_NOTE, recipientLabel } from "./recipient";
 
 const POLL_MS = 5000;
@@ -37,8 +37,6 @@ export default function Receipt({ initial }: { initial: Case }) {
   }, [initial]);
 
   const recipient = current.recipient;
-  const toTrafikverket = recipient?.roadOwner === "STATE";
-  const look = LOOKS[current.status];
 
   return (
     <section className="kf-card card receipt">
@@ -49,10 +47,7 @@ export default function Receipt({ initial }: { initial: Case }) {
         <h1 className="kf-h1">Tack! Din felanmälan är mottagen</h1>
       </div>
       <div role="status">
-        <span className={`kf-status kf-status--${look.variant}`}>
-          <Icon name={look.icon} size={18} />
-          <span>{statusText(current.status, toTrafikverket)}</span>
-        </span>
+        <StatusBadge reported={current} />
       </div>
       <div className="receipt__id">
         <p className="kf-small kf-muted">Ärendenummer</p>
@@ -78,12 +73,3 @@ export default function Receipt({ initial }: { initial: Case }) {
     </section>
   );
 }
-
-/** The status badge of each status (Komponenter-arenden.html). */
-const LOOKS: Record<CaseStatus, { variant: string; icon: IconName }> = {
-  DRAFT: { variant: "received", icon: "inbox" },
-  SUBMITTED: { variant: "received", icon: "inbox" },
-  DELIVERY_FAILED: { variant: "delayed", icon: "clock" },
-  SENT: { variant: "sent", icon: "send" },
-  NEEDS_ATTENTION: { variant: "manual", icon: "person" },
-};

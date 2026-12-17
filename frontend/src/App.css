@@ -333,3 +333,368 @@ form > .new-report {
 .receipt .kf-status {
   display: flex;
 }
+
+/* ---------- Top bar: three versions (Toppmeny.html) ---------- */
+
+.header__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--kf-space-3);
+}
+
+.header .demo-tag {
+  margin-left: auto;
+}
+
+.header .kf-nav {
+  flex: none;
+}
+
+.nav--narrow {
+  display: none;
+}
+
+@media (max-width: 47.99rem) {
+  .nav--wide {
+    display: none;
+  }
+
+  .nav--narrow {
+    display: flex;
+  }
+
+  .header__brand .kf-brand__tag {
+    display: none;
+  }
+}
+
+/* ---------- Login and account ---------- */
+
+.account {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 100%;
+}
+
+.account__panel {
+  display: none;
+}
+
+.account__form {
+  display: flex;
+  flex: 1 1 30rem;
+  justify-content: center;
+  padding: var(--kf-space-8) var(--kf-space-4);
+}
+
+.account__card {
+  width: 100%;
+  max-width: 28rem;
+  padding: var(--kf-space-6);
+}
+
+.account__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kf-space-5);
+}
+
+.account__switch,
+.account__submit p {
+  text-align: center;
+}
+
+.account__submit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.password {
+  padding-right: 4.5rem;
+}
+
+@media (min-width: 64rem) {
+  .account__panel {
+    position: relative;
+    display: flex;
+    flex: 1 1 26rem;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: var(--kf-space-4);
+    min-height: 32rem;
+    padding: 4.5rem var(--kf-space-16);
+    background: var(--kf-green-900);
+    color: #ffffff;
+  }
+
+  .account__panel .kf-eyebrow {
+    color: var(--kf-green-200);
+  }
+
+  .account__claim {
+    max-width: 13em;
+    font-family: var(--kf-font-display);
+    font-size: var(--kf-text-4xl);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+
+  .account__note {
+    max-width: 30em;
+    color: #cfe3d8;
+    font-size: var(--kf-text-lg);
+  }
+
+  .account__form {
+    align-items: center;
+    padding: var(--kf-space-16) var(--kf-space-8);
+  }
+
+  /* On a desktop the form stands on the page itself, as in Logga-in-desktop.html. */
+  .account__card {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .account__card .kf-h1 {
+    font-size: var(--kf-text-4xl);
+  }
+}
+
+.account-offer {
+  margin-top: var(--kf-space-4);
+}
+
+.account-offer + .new-report {
+  margin-top: var(--space-l);
+}
+
+/* ---------- Lists: Mina ärenden and Personal ---------- */
+
+.main--sunken {
+  background: var(--kf-bg-sunken);
+}
+
+.list-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kf-space-5);
+  width: 100%;
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: var(--kf-space-6) var(--kf-space-4) var(--kf-space-8);
+}
+
+.list-page--wide {
+  max-width: 80rem;
+}
+
+.list-page__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--kf-space-4);
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.loading .kf-spinner {
+  color: var(--kf-green-700);
+}
+
+.case-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kf-space-3);
+}
+
+.kf-case__text {
+  min-width: 0;
+}
+
+.kf-case__title,
+.kf-case__meta {
+  overflow-wrap: anywhere;
+}
+
+.kf-case__thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.empty {
+  padding: var(--kf-space-8) var(--kf-space-6);
+}
+
+.empty p {
+  max-width: 28em;
+}
+
+.empty__action {
+  margin-top: var(--kf-space-4);
+}
+
+@media (min-width: 64rem) {
+  .list-page {
+    padding: var(--kf-space-12) var(--kf-space-8) var(--kf-space-16);
+  }
+
+  .list-page .kf-h1 {
+    font-size: var(--kf-text-4xl);
+  }
+
+  .list-page--wide .kf-h1 {
+    font-size: var(--kf-text-3xl);
+  }
+}
+
+/* The staff table; on a phone each row is a card (Personal-mobil.html). */
+.staff-table .kf-case__title,
+.staff-table .kf-case__meta,
+.staff-table .case-number {
+  display: block;
+}
+
+.staff-table .case-number {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.staff-table__action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--kf-space-2);
+}
+
+@media (min-width: 48rem) {
+  .table-scroll {
+    overflow-x: auto;
+  }
+
+  .staff-table {
+    min-width: 52rem;
+  }
+
+  .staff-table th[scope="row"] {
+    width: 34%;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .staff-table,
+  .staff-table tbody,
+  .staff-table tr,
+  .staff-table th,
+  .staff-table td {
+    display: block;
+  }
+
+  .staff-table {
+    border: 0;
+    background: transparent;
+  }
+
+  .staff-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .staff-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kf-space-3);
+  }
+
+  .staff-table tr {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kf-space-3);
+    padding: 14px;
+    border: 1px solid var(--kf-color-border);
+    border-radius: var(--kf-radius-lg);
+    background: var(--kf-color-surface);
+    box-shadow: var(--kf-shadow-1);
+  }
+
+  .staff-table th,
+  .staff-table td {
+    padding: 0;
+    border: 0;
+  }
+
+  .staff-table td[data-label="Kommun"]::before,
+  .staff-table td[data-label="Mottaget"]::before {
+    content: attr(data-label) ": ";
+    color: var(--kf-color-text-muted);
+    font-size: var(--kf-text-sm);
+  }
+
+  .staff-table__action .kf-btn {
+    width: 100%;
+  }
+}
+
+/* The confirmation dialog: over the whole page, not just its parent. */
+.scrim {
+  position: fixed;
+  z-index: 10;
+}
+
+.dialog__text {
+  margin-top: var(--kf-space-2);
+}
+
+.dialog__actions {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--kf-space-3);
+  margin-top: var(--kf-space-6);
+}
+
+.dialog__actions .kf-btn {
+  width: 100%;
+}
+
+@media (min-width: 30rem) {
+  .dialog__actions {
+    flex-direction: row;
+    justify-content: flex-end;
+  }
+
+  .dialog__actions .kf-btn {
+    width: auto;
+  }
+}
+
+/* ---------- Not found ---------- */
+
+.not-found {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--kf-space-12) var(--kf-space-6);
+}
+
+.not-found .kf-empty {
+  width: 100%;
+  max-width: 26rem;
+}
+
+.not-found__action {
+  margin-top: var(--kf-space-4);
+}

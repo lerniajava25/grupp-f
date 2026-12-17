@@ -1,6 +1,7 @@
 // The case API: docs/api-cases.md. Messages for the user are Swedish and never contain the
 // server's detail or its JSON.
 import { ApiError, OFFLINE, SERVER, TOO_MANY } from "./api";
+import { withCsrf } from "./csrf";
 import type { Recipient } from "./recipient";
 
 /** Who reports the case. Phone and address are optional: blank means not given. */
@@ -136,7 +137,7 @@ async function request(url: string, init: RequestInit = {}) {
   let response: Response;
   let text: string;
   try {
-    response = await fetch(url, init);
+    response = await fetch(url, withCsrf(init));
     text = await response.text();
   } catch {
     throw new CaseError(OFFLINE, true);
