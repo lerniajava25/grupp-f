@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { FINAL_STATUSES, getCase, statusText } from "./cases";
-import type { Case } from "./cases";
+import type { Case, CaseStatus } from "./cases";
+import Icon from "./Icon";
+import type { IconName } from "./Icon";
 import { PRIVATE_ROAD_NOTE, recipientLabel } from "./recipient";
 
 const POLL_MS = 5000;
@@ -36,23 +38,52 @@ export default function Receipt({ initial }: { initial: Case }) {
 
   const recipient = current.recipient;
   const toTrafikverket = recipient?.roadOwner === "STATE";
+  const look = LOOKS[current.status];
 
   return (
-    <section className="card receipt">
-      <h1>Tack! Din felanmälan är mottagen</h1>
-      <dl>
-        <dt>Ärendenummer</dt>
-        <dd className="case-id">{current.id}</dd>
-        <dt>Skickas till</dt>
-        <dd>{recipient ? recipientLabel(recipient) : (current.municipality?.name ?? "Okänd")}</dd>
-        <dt>Status</dt>
-        <dd role="status">{statusText(current.status, toTrafikverket)}</dd>
+    <section className="kf-card card receipt">
+      <div className="receipt__head">
+        <span className="kf-place__icon receipt__icon">
+          <Icon name="check" size={28} />
+        </span>
+        <h1 className="kf-h1">Tack! Din felanmälan är mottagen</h1>
+      </div>
+      <div role="status">
+        <span className={`kf-status kf-status--${look.variant}`}>
+          <Icon name={look.icon} size={18} />
+          <span>{statusText(current.status, toTrafikverket)}</span>
+        </span>
+      </div>
+      <div className="receipt__id">
+        <p className="kf-small kf-muted">Ärendenummer</p>
+        <p className="kf-mono case-id">{current.id}</p>
+      </div>
+      <dl className="kf-meta">
+        <div className="kf-meta__row">
+          <dt>Skickas till</dt>
+          <dd>{recipient ? recipientLabel(recipient) : (current.municipality?.name ?? "Okänd")}</dd>
+        </div>
       </dl>
-      {recipient?.roadOwner === "PRIVATE" && <p className="hint">{PRIVATE_ROAD_NOTE}</p>}
-      {stale && (
-        <p className="hint">Kunde inte hämta den senaste statusen. Vi försöker igen strax.</p>
+      {recipient?.roadOwner === "PRIVATE" && (
+        <p className="kf-small kf-muted hint">{PRIVATE_ROAD_NOTE}</p>
       )}
-      <p className="hint">Du behöver inte göra något mer. Spara gärna ärendenumret.</p>
+      {stale && (
+        <p className="kf-small kf-muted hint">
+          Kunde inte hämta den senaste statusen. Vi försöker igen strax.
+        </p>
+      )}
+      <p className="kf-small kf-muted hint">
+        Du behöver inte göra något mer. Spara gärna ärendenumret.
+      </p>
     </section>
   );
 }
+
+/** The status badge of each status (Komponenter-arenden.html). */
+const LOOKS: Record<CaseStatus, { variant: string; icon: IconName }> = {
+  DRAFT: { variant: "received", icon: "inbox" },
+  SUBMITTED: { variant: "received", icon: "inbox" },
+  DELIVERY_FAILED: { variant: "delayed", icon: "clock" },
+  SENT: { variant: "sent", icon: "send" },
+  NEEDS_ATTENTION: { variant: "manual", icon: "person" },
+};

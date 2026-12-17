@@ -1,48 +1,132 @@
-.header {
+/* The report's pages, built from the design's components (styles/kf.css). Mobile first; from
+   64rem the intro and the steps stand beside the form, as in Foto-desktop.html. */
+
+.app {
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.875rem 1rem;
-  background: var(--card);
-  border-bottom: 1px solid var(--border);
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
 }
 
-.logo {
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: var(--accent);
+.header .kf-tag {
+  margin-left: auto;
 }
 
-.badge {
-  display: inline-block;
-  padding: 0 0.625rem;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  font-size: 0.8125rem;
-  color: var(--muted);
+/* Mobile: the compact bar of the design (Toppmeny.html), name and tagline stacked. */
+@media (max-width: 47.99rem) {
+  .header {
+    min-height: 60px;
+    padding: 8px 12px 8px 16px;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .header .kf-brand__text {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+  }
 }
 
-main {
-  max-width: 34rem;
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--kf-space-6);
+  width: 100%;
+  max-width: 36rem;
   margin: 0 auto;
-  padding: 1.25rem 1rem 3rem;
+  padding: var(--kf-space-6) var(--kf-space-4) var(--kf-space-8);
 }
 
-h1 {
-  margin: 0;
-  font-size: 1.625rem;
-  line-height: 1.2;
+.layout--narrow {
+  gap: 0;
 }
 
-.intro {
-  margin: 0.5rem 0 1.25rem;
-  color: var(--muted);
+.layout__intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kf-space-6);
+}
+
+.intro-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kf-space-2);
+}
+
+.steps .kf-step__desc {
+  display: none;
+}
+
+@media (min-width: 64rem) {
+  .layout:not(.layout--narrow) {
+    grid-template-columns: minmax(0, 22.5rem) minmax(0, 1fr);
+    gap: var(--kf-space-12) 4.5rem;
+    max-width: var(--kf-container);
+    padding: 3.5rem var(--kf-space-8) var(--kf-space-16);
+  }
+
+  .layout__intro {
+    position: sticky;
+    top: var(--kf-space-8);
+    align-self: start;
+    gap: var(--kf-space-8);
+  }
+
+  .layout__intro .kf-h1 {
+    font-size: var(--kf-text-4xl);
+    line-height: 1.1;
+  }
+
+  /* The vertical steps of the desktop design. */
+  .steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .steps .kf-step {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 14px;
+    padding-bottom: var(--kf-space-6);
+    text-align: left;
+    font-size: var(--kf-text-md);
+  }
+
+  .steps .kf-step:last-child {
+    padding-bottom: 0;
+  }
+
+  .steps .kf-step::before {
+    display: none;
+  }
+
+  .steps .kf-step:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    left: 15px;
+    top: 38px;
+    bottom: 6px;
+    width: 2px;
+    background: var(--kf-line-300);
+  }
+
+  .steps .kf-step.is-done:not(:last-child)::after {
+    background: var(--kf-green-600);
+  }
+
+  .steps .kf-step__desc {
+    display: block;
+  }
+
+  .card {
+    padding: var(--kf-space-8);
+  }
 }
 
 form,
 fieldset {
   display: grid;
-  gap: 1rem;
+  gap: var(--space-l);
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -58,51 +142,25 @@ fieldset:disabled {
 }
 
 .card {
-  padding: 1rem;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 1rem;
-}
-
-.card h2 {
-  margin: 0 0 0.75rem;
-  font-size: 1.125rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kf-space-4);
+  min-width: 0;
+  padding: var(--kf-space-5);
 }
 
 .card p {
-  margin: 0 0 0.75rem;
   overflow-wrap: anywhere;
 }
 
-.card p:last-child {
-  margin-bottom: 0;
+.live:empty {
+  display: none;
 }
 
-.card > label {
-  display: block;
-  margin: 1rem 0 0.375rem;
-  font-weight: 600;
-}
-
-.card h2 + label {
-  margin-top: 0;
-}
-
-.card > input,
-select,
-textarea {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  min-height: 3rem;
-  padding: 0.625rem 0.75rem;
-  background: var(--background);
-  border: 1px solid var(--border);
-  border-radius: 0.625rem;
-}
-
-textarea {
-  resize: vertical;
+.live {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kf-space-3);
 }
 
 /* Without this, iOS makes the field wider than the card. */
@@ -110,60 +168,91 @@ input[type="datetime-local"] {
   appearance: none;
 }
 
-.card > input + .hint {
-  margin-top: 0.5rem;
-}
-
-.hint {
-  color: var(--muted);
-  font-size: 0.9375rem;
-}
-
-.coordinates {
-  display: block;
-}
-
-.preview {
+.kf-photo .preview {
   display: block;
   width: 100%;
-  max-height: 20rem;
-  margin-bottom: 0.75rem;
+  max-height: 22rem;
   object-fit: contain;
-  background: var(--background);
-  border-radius: 0.625rem;
+}
+
+.upload-hint {
+  padding: var(--kf-space-6) var(--kf-space-4);
 }
 
 .buttons {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.75rem;
+  gap: var(--kf-space-3);
 }
 
-.button {
+/* The file inputs: invisible, but still reachable with the keyboard and a screen reader. */
+.buttons .kf-btn {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+}
+
+.buttons input {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  min-height: 3.25rem;
-  padding: 0.5rem 1rem;
-  background: transparent;
-  border: 1px solid var(--accent);
-  border-radius: 0.75rem;
-  color: var(--accent);
-  font-weight: 600;
-  text-align: center;
+  opacity: 0;
   cursor: pointer;
 }
 
-.button.primary {
-  background: var(--accent);
-  color: var(--on-accent);
+.buttons .kf-btn:focus-within {
+  outline: var(--kf-focus-width) solid var(--kf-color-focus);
+  outline-offset: var(--kf-focus-offset);
 }
 
-.button.send {
-  min-height: 3.75rem;
-  font-size: 1.125rem;
+.alert-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--kf-space-3);
+}
+
+.alert-body ul {
+  margin: 0;
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+
+.kf-alert--error .kf-btn--secondary {
+  border-color: currentColor;
+  color: inherit;
+}
+
+.recipient strong {
+  font-size: var(--kf-text-lg);
+}
+
+.recipient .kf-tag {
+  vertical-align: 0.15em;
+}
+
+.kf-place > p {
+  margin: 0;
+}
+
+.kf-map .map {
+  height: 20rem;
+  z-index: 0;
+}
+
+.kf-map {
+  cursor: auto;
+}
+
+/* The design's map pin (Komponenter-formular.html). Leaflet moves the outer element with a
+   transform, so only the inner one may be rotated. */
+.pin {
+  display: block;
+  width: 28px;
+  height: 28px;
+  background: var(--kf-green-600);
+  border: 3px solid #ffffff;
+  border-radius: 50% 50% 50% 0;
+  box-shadow: 0 1px 4px rgb(20 33 27 / 45%);
+  rotate: -45deg;
 }
 
 /* A stack of buttons, e.g. the code step's: a clear gap between them and to what is above. */
@@ -171,6 +260,26 @@ input[type="datetime-local"] {
   display: grid;
   gap: var(--space-m);
   margin-top: var(--space-xl);
+}
+
+.card .actions {
+  margin-top: var(--kf-space-1);
+}
+
+.send-case {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kf-space-3);
+}
+
+.send-case > .hint {
+  text-align: center;
+}
+
+.code-input {
+  max-width: 12rem;
+  font-size: var(--kf-text-xl);
+  letter-spacing: 0.3em;
 }
 
 /* "Skapa en ny felanmälan" is a separate action, not one more step of the report. */
@@ -183,145 +292,44 @@ form > .new-report {
   margin-top: var(--space-l);
 }
 
-.button:disabled {
-  cursor: not-allowed;
+.receipt {
+  gap: var(--kf-space-6);
 }
 
-.button.send:disabled {
-  background: var(--border);
-  border-color: var(--border);
-  color: var(--muted);
-}
-
-/* Invisible but still reachable with the keyboard and a screen reader. */
-.button input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.button:focus-visible,
-.button:focus-within,
-.card > input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.working {
+.receipt__head {
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding-top: 0.75rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--kf-space-3);
 }
 
-.spinner {
-  flex: none;
-  width: 1.5rem;
-  height: 1.5rem;
-  border: 3px solid var(--border);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(1turn);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation-duration: 4s;
-  }
-}
-
-.card .notice,
-.card .error {
-  margin-top: 0.75rem;
-  padding: 0.75rem;
-  border-radius: 0.625rem;
-}
-
-.notice {
-  background: var(--notice);
-}
-
-.error {
-  background: var(--error);
-  color: var(--error-text);
-}
-
-.error .button {
-  border-color: currentColor;
-  color: inherit;
-}
-
-.recipient {
-  font-size: 1.125rem;
-}
-
-.map {
-  height: 20rem;
-  border-radius: 0.625rem;
-  z-index: 0;
-}
-
-.pin {
-  display: block;
-  width: 28px;
-  height: 28px;
-  background: #c8281c;
-  border: 3px solid #ffffff;
-  border-radius: 50% 50% 50% 0;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 50%);
-  rotate: -45deg;
-}
-
-.send-case .error {
-  margin-bottom: 0.75rem;
-  padding: 0.75rem;
-  border-radius: 0.625rem;
-}
-
-.send-case .error ul {
-  margin: 0.5rem 0 0;
-  padding-left: 1.25rem;
-}
-
-.send-case .hint {
-  margin-top: 0.5rem;
+.receipt .receipt__icon {
+  width: 56px;
+  height: 56px;
 }
 
 .receipt h1 {
   margin: 0 0 var(--space-l);
 }
 
-.receipt dl {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0.5rem 1rem;
-  margin: 0 0 1rem;
-}
-
-.receipt dt {
-  color: var(--muted);
-}
-
-.receipt dd {
+.receipt .receipt__head h1 {
   margin: 0;
 }
 
+.receipt__id {
+  padding: var(--kf-space-4);
+  border: 1px solid var(--kf-color-border);
+  border-radius: 12px;
+  background: var(--kf-bg);
+}
+
 .receipt .case-id {
-  font-family: ui-monospace, monospace;
-  font-size: 0.875rem;
+  font-size: var(--kf-text-md);
+  font-weight: 600;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
-.receipt + .button {
-  width: 100%;
+.receipt .kf-status {
+  display: flex;
 }

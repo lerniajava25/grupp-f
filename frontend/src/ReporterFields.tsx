@@ -16,64 +16,94 @@ export default function ReporterFields({
     onChange({ ...value, [field]: event.target.value });
 
   return (
-    <section className="card" role="group" aria-labelledby="reporter">
-      <h2 id="reporter">Dina uppgifter</h2>
-      <p className="hint">
+    <section className="kf-card card" role="group" aria-labelledby="reporter">
+      <div>
+        <p className="kf-eyebrow">Kontakt</p>
+        <h2 className="kf-h2" id="reporter">
+          Dina uppgifter
+        </h2>
+      </div>
+      <p className="kf-small kf-muted hint">
         Vi skickar dina uppgifter bara till kommunen, tillsammans med ärendet, så att de kan
         kontakta dig. De visas inte för någon annan och skickas inte till AI:n. Du får en kod till
         din e-post för att bekräfta adressen innan ärendet skickas.
       </p>
 
-      <label htmlFor="firstName">Förnamn</label>
-      <input
-        id="firstName"
-        value={value.firstName}
-        onChange={change("firstName")}
-        required
-        maxLength={100}
-        autoComplete="given-name"
-      />
+      <div className="kf-field">
+        <label className="kf-label" htmlFor="firstName">
+          Förnamn
+        </label>
+        <input
+          className="kf-input"
+          id="firstName"
+          value={value.firstName}
+          onChange={change("firstName")}
+          required
+          maxLength={100}
+          autoComplete="given-name"
+        />
+      </div>
 
-      <label htmlFor="lastName">Efternamn</label>
-      <input
-        id="lastName"
-        value={value.lastName}
-        onChange={change("lastName")}
-        required
-        maxLength={100}
-        autoComplete="family-name"
-      />
+      <div className="kf-field">
+        <label className="kf-label" htmlFor="lastName">
+          Efternamn
+        </label>
+        <input
+          className="kf-input"
+          id="lastName"
+          value={value.lastName}
+          onChange={change("lastName")}
+          required
+          maxLength={100}
+          autoComplete="family-name"
+        />
+      </div>
 
-      <label htmlFor="email">E-post</label>
-      <input
-        id="email"
-        type="email"
-        value={value.email}
-        onChange={change("email")}
-        required
-        maxLength={254}
-        autoComplete="email"
-        inputMode="email"
-      />
+      <div className="kf-field">
+        <label className="kf-label" htmlFor="email">
+          E-post
+        </label>
+        <input
+          className="kf-input"
+          id="email"
+          type="email"
+          value={value.email}
+          onChange={change("email")}
+          required
+          maxLength={254}
+          autoComplete="email"
+          inputMode="email"
+        />
+      </div>
 
-      <label htmlFor="phone">Telefon (valfritt)</label>
-      <input
-        id="phone"
-        type="tel"
-        value={value.phone}
-        onChange={change("phone")}
-        maxLength={30}
-        autoComplete="tel"
-      />
+      <div className="kf-field">
+        <label className="kf-label" htmlFor="phone">
+          Telefon (valfritt)
+        </label>
+        <input
+          className="kf-input"
+          id="phone"
+          type="tel"
+          value={value.phone}
+          onChange={change("phone")}
+          maxLength={30}
+          autoComplete="tel"
+        />
+      </div>
 
-      <label htmlFor="address">Adress (valfritt)</label>
-      <input
-        id="address"
-        value={value.address}
-        onChange={change("address")}
-        maxLength={200}
-        autoComplete="street-address"
-      />
+      <div className="kf-field">
+        <label className="kf-label" htmlFor="address">
+          Adress (valfritt)
+        </label>
+        <input
+          className="kf-input"
+          id="address"
+          value={value.address}
+          onChange={change("address")}
+          maxLength={200}
+          autoComplete="street-address"
+        />
+      </div>
     </section>
   );
 }
