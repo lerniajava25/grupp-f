@@ -8,8 +8,8 @@ import org.springframework.validation.annotation.Validated;
  * Requests per client and minute ({@code kommunfix.rate-limit.*}, see application.properties).
  * Checked at startup.
  *
- * @param imageAnalysisPerMinute {@code POST /api/images/analyze}: each one stores an image and asks
- *     the AI
+ * @param imageAnalysisPerMinute {@code POST /api/images/analyze} (each one stores an image and asks
+ *     the AI) and {@code POST /api/images/{objectKey}/suggestion} ("Kör AI igen"), together
  * @param caseCreationPerMinute {@code POST /api/cases}
  */
 @Validated

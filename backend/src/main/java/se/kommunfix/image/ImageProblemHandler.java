@@ -52,6 +52,32 @@ class ImageProblemHandler {
                 .build();
     }
 
+    /** The AI saw a face or a licence plate: the image was not stored, or has been deleted. */
+    @ExceptionHandler(ImageRejectedException.class)
+    ResponseEntity<ProblemDetail> rejected(HttpServletRequest request) {
+        return ResponseEntity.of(
+                        problem(
+                                HttpStatus.UNPROCESSABLE_CONTENT,
+                                "Bilden visar en person eller en registreringsskylt",
+                                "The image shows a recognisable face or a readable licence plate."
+                                        + " It is not stored; take a new photo without them.",
+                                request))
+                .build();
+    }
+
+    /** "Kör AI igen" on an image that a case already uses: refused, and the image is kept. */
+    @ExceptionHandler(ImageInUseException.class)
+    ResponseEntity<ProblemDetail> inUse(HttpServletRequest request) {
+        return ResponseEntity.of(
+                        problem(
+                                HttpStatus.CONFLICT,
+                                "Bilden hör redan till ett ärende",
+                                "The image already belongs to a case; its suggestion cannot be"
+                                        + " made again.",
+                                request))
+                .build();
+    }
+
     @ExceptionHandler(InvalidPositionException.class)
     ResponseEntity<ProblemDetail> invalidPosition(
             InvalidPositionException e, HttpServletRequest request) {
