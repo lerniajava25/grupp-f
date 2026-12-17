@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { CaseError, confirmCode, createCase, requestCode } from "./cases";
 import type { Case, CaseDraft } from "./cases";
+import Icon from "./Icon";
 
 type Failure = { message: string; fields: string[] };
 
@@ -83,15 +84,18 @@ export default function SendCase({
   const error = (
     <div aria-live="polite">
       {failure && (
-        <div className="error" role="alert">
-          <p>{failure.message}</p>
-          {failure.fields.length > 0 && (
-            <ul>
-              {failure.fields.map((field) => (
-                <li key={field}>{field}</li>
-              ))}
-            </ul>
-          )}
+        <div className="kf-alert kf-alert--error error" role="alert">
+          <Icon name="error" />
+          <div className="alert-body">
+            <p>{failure.message}</p>
+            {failure.fields.length > 0 && (
+              <ul>
+                {failure.fields.map((field) => (
+                  <li key={field}>{field}</li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
       )}
     </div>
@@ -100,28 +104,38 @@ export default function SendCase({
   if (awaitingCode) {
     const { id, draft: sentFor } = awaitingCode;
     return (
-      <section className="card send-case" role="group" aria-labelledby="code-heading">
-        <h2 id="code-heading">Bekräfta din e-post</h2>
-        <p>
+      <section className="kf-card card send-case" role="group" aria-labelledby="code-heading">
+        <div>
+          <p className="kf-eyebrow">Sista steget</p>
+          <h2 className="kf-h2" id="code-heading">
+            Bekräfta din e-post
+          </h2>
+        </div>
+        <p className="kf-muted">
           Vi har skickat en kod till <strong>{sentFor.reporter.email.trim()}</strong>. Skriv in
           den här för att skicka ärendet. Koden gäller i 10 minuter.
         </p>
-        <label htmlFor="code">Kod från mejlet</label>
-        <input
-          id="code"
-          value={code}
-          onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          maxLength={6}
-          placeholder="123456"
-        />
-        {newCodeSent && !failure && <p className="hint">En ny kod är skickad.</p>}
+        <div className="kf-field">
+          <label className="kf-label" htmlFor="code">
+            Kod från mejlet
+          </label>
+          <input
+            id="code"
+            className="kf-input kf-mono code-input"
+            value={code}
+            onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            placeholder="123456"
+          />
+          {newCodeSent && !failure && <p className="kf-hint hint">En ny kod är skickad.</p>}
+        </div>
         {error}
         <div className="actions">
           <button
             type="button"
-            className="button primary send"
+            className="kf-btn kf-btn--primary kf-btn--lg kf-btn--block button primary send"
             disabled={sending || !SIX_DIGITS.test(code)}
             onClick={() => void confirm(id)}
           >
@@ -129,7 +143,7 @@ export default function SendCase({
           </button>
           <button
             type="button"
-            className="button"
+            className="kf-btn kf-btn--secondary kf-btn--block button"
             disabled={sending}
             onClick={() => void sendNewCode(id)}
           >
@@ -137,7 +151,7 @@ export default function SendCase({
           </button>
           <button
             type="button"
-            className="button"
+            className="kf-btn kf-btn--ghost kf-btn--block button"
             disabled={sending}
             onClick={() => {
               setCodeFor(null);
@@ -156,13 +170,16 @@ export default function SendCase({
       {error}
       <button
         type="button"
-        className="button primary send"
+        className="kf-btn kf-btn--primary kf-btn--lg kf-btn--block button primary send"
         disabled={!draft || sending}
         onClick={() => draft && void send(draft)}
       >
+        {sending && <span className="kf-spinner" aria-hidden="true" />}
         {sending ? "Skickar…" : "Skicka"}
       </button>
-      {!draft && <p className="hint">Välj en bild och en plats för att kunna skicka.</p>}
+      {!draft && (
+        <p className="kf-small kf-muted hint">Välj en bild och en plats för att kunna skicka.</p>
+      )}
     </div>
   );
 }
