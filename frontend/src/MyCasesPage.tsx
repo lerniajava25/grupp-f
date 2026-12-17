@@ -50,7 +50,7 @@ export default function MyCasesPage() {
         <div aria-live="polite">
           {session.notice && (
             <div
-              className={`kf-alert kf-alert--${session.notice.kind === "success" ? "success" : "info"}`}
+              className={`kf-alert kf-alert--${session.notice.kind === "success" ? "success" : "info"} notice`}
               role="status"
             >
               <Icon name={session.notice.kind === "success" ? "check" : "warning"} />
@@ -64,6 +64,19 @@ export default function MyCasesPage() {
             <span className="kf-spinner" aria-hidden="true" />
             Laddar dina ärenden…
           </p>
+        )}
+        {load.step === "loading" && (
+          <div className="case-list" aria-hidden="true">
+            {[0, 1, 2].map((row) => (
+              <div key={row} className="kf-card kf-case skeleton-case">
+                <span className="kf-skeleton skeleton-case__thumb" />
+                <span className="skeleton-case__lines">
+                  <span className="kf-skeleton skeleton-line skeleton-line--title" />
+                  <span className="kf-skeleton skeleton-line" />
+                </span>
+              </div>
+            ))}
+          </div>
         )}
 
         {load.step === "failed" && (

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { AuthError, login, register } from "./auth";
 import { claimPending } from "./claim";
@@ -120,6 +120,8 @@ function EmailField({
         onChange={(event) => onChange(event.target.value)}
         autoComplete="email"
         inputMode="email"
+        autoCapitalize="none"
+        spellCheck={false}
         maxLength={254}
         placeholder="namn@example.se"
         required
@@ -130,8 +132,16 @@ function EmailField({
 }
 
 function ErrorAlert({ message }: { message: string | null }) {
+  const alert = useRef<HTMLDivElement>(null);
+  // A new error moves the focus to the first field it is about, so the user can correct it at
+  // once; the message itself is announced by the live region.
+  useEffect(() => {
+    if (!message) return;
+    const invalid = alert.current?.closest("form")?.querySelector<HTMLElement>("[aria-invalid='true']");
+    invalid?.focus();
+  }, [message]);
   return (
-    <div aria-live="polite">
+    <div aria-live="polite" ref={alert}>
       {message && (
         <div className="kf-alert kf-alert--error" role="alert">
           <Icon name="error" />

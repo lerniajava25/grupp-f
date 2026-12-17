@@ -23,6 +23,7 @@ import Receipt from "./Receipt";
 import ReporterFields from "./ReporterFields";
 import SendCase from "./SendCase";
 import "./App.css";
+import "./polish.css";
 
 // The display names of se.kommunfix.ai.Category in the backend.
 const CATEGORIES = [

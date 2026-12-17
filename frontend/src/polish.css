@@ -1,0 +1,269 @@
+/* Polish on top of the design's components (styles/kf.css) and the pages (App.css): only the
+   existing --kf-* tokens, no new components. Loaded after App.css. */
+
+/* ---------- Rhythm and line length ---------- */
+
+.kf-lead,
+.card > .hint,
+.card > p.kf-muted,
+.account-offer > p {
+  max-width: 62ch;
+}
+
+.kf-h1,
+.kf-h2 {
+  text-wrap: balance;
+}
+
+/* ---------- iPhone safe areas (viewport-fit=cover) ---------- */
+
+.kf-topbar {
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(12px, env(safe-area-inset-right));
+}
+
+.kf-footer {
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+}
+
+@media (min-width: 48rem) {
+  .kf-topbar {
+    padding-left: max(var(--kf-space-8), env(safe-area-inset-left));
+    padding-right: max(var(--kf-space-8), env(safe-area-inset-right));
+  }
+}
+
+/* ---------- The report form ---------- */
+
+/* The photo keeps its place while it loads: no jump when the preview arrives. */
+.kf-photo .preview {
+  aspect-ratio: 4 / 3;
+  background: var(--kf-ink-700);
+}
+
+/* A phone-sized map: most of the screen, never more than it. */
+.kf-map .map {
+  height: min(20rem, 55vh);
+  height: min(20rem, 55dvh);
+}
+
+/* Phone: "Skicka" stays within reach of the thumb while the form is filled in. */
+@media (max-width: 47.99rem) {
+  div.send-case {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    margin: 0 calc(-1 * var(--kf-space-4));
+    padding: var(--kf-space-3) var(--kf-space-4) calc(var(--kf-space-3) + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--kf-color-border);
+    background: color-mix(in srgb, var(--kf-color-bg) 92%, transparent);
+    backdrop-filter: blur(8px);
+  }
+}
+
+/* ---------- Touch targets: at least 44 px ---------- */
+
+.kf-nav__link,
+.kf-input-action,
+.account__switch a,
+.account-offer__login a,
+.login-first a {
+  min-height: var(--kf-tap-min);
+}
+
+.account__switch a,
+.account-offer__login a,
+.login-first a {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ---------- Login and account: the page fills the screen ---------- */
+
+.kf-main:has(> .account) {
+  display: flex;
+}
+
+.kf-main > .account {
+  flex: 1;
+}
+
+/* ---------- Lists ---------- */
+
+.list-page__head .intro-text {
+  max-width: 44rem;
+}
+
+.kf-case__thumb {
+  aspect-ratio: 1;
+}
+
+/* Skeletons while a list loads: the shape of what is coming. */
+.skeleton-case {
+  flex-direction: row;
+  align-items: center;
+}
+
+.skeleton-case__thumb {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border-radius: 12px;
+}
+
+.skeleton-case__lines,
+.skeleton-table__row {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--kf-space-2);
+}
+
+.skeleton-line {
+  display: block;
+  width: 40%;
+  height: 0.875rem;
+}
+
+.skeleton-line--title {
+  width: 65%;
+  height: 1.125rem;
+}
+
+.skeleton-table {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kf-space-5);
+  padding: var(--kf-space-5);
+}
+
+/* A message about something that just happened: easy to notice, calm to read. */
+.notice {
+  border-left-width: 4px;
+  font-size: var(--kf-text-md);
+  animation: notice-in var(--kf-duration) ease-out;
+}
+
+@keyframes notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.kf-alert,
+.kf-dialog {
+  animation: notice-in var(--kf-duration) ease-out;
+}
+
+.kf-case {
+  transition:
+    box-shadow var(--kf-duration),
+    border-color var(--kf-duration);
+}
+
+a {
+  transition: color var(--kf-duration-fast);
+}
+
+/* ---------- The staff table: easy to scan ---------- */
+
+.staff-table__failure {
+  max-width: 28ch;
+}
+
+@media (min-width: 48rem) {
+  /* The cell is a table cell again (its content is the column), so the row lines meet. */
+  .staff-table td,
+  .staff-table th {
+    vertical-align: top;
+  }
+
+  .staff-table td[data-label="Mottaget"] {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .staff-table tbody tr:nth-child(even) > * {
+    background: color-mix(in srgb, var(--kf-bg-sunken) 45%, var(--kf-color-surface));
+  }
+
+  .staff-table tbody tr {
+    transition: background-color var(--kf-duration-fast);
+  }
+
+  .staff-table tbody tr:hover > * {
+    background: var(--kf-green-50);
+  }
+
+  .staff-table thead th:last-child,
+  .staff-table__cell-action {
+    width: 1%;
+    white-space: nowrap;
+  }
+
+  .staff-table__cell-action .kf-error-text {
+    white-space: normal;
+    min-width: 14rem;
+  }
+}
+
+/* Desktop: the table fits, so nothing scrolls sideways and the header can stay in view. */
+@media (min-width: 64rem) {
+  .table-scroll {
+    overflow-x: visible;
+  }
+
+  .staff-table {
+    overflow: visible;
+  }
+
+  .staff-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    box-shadow: 0 1px 0 var(--kf-color-border);
+  }
+
+  .staff-table thead th:first-child {
+    border-top-left-radius: 11px;
+  }
+
+  .staff-table thead th:last-child {
+    border-top-right-radius: 11px;
+  }
+
+  .staff-table tbody tr:last-child > :first-child {
+    border-bottom-left-radius: 11px;
+  }
+
+  .staff-table tbody tr:last-child > :last-child {
+    border-bottom-right-radius: 11px;
+  }
+}
+
+/* ---------- Very wide screens: the content stays a comfortable width ---------- */
+
+@media (min-width: 100rem) {
+  .account__form {
+    flex-basis: 40rem;
+  }
+}
+
+/* ---------- No motion for those who ask for none ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .notice,
+  .kf-alert,
+  .kf-dialog {
+    animation: none;
+  }
+
+  .kf-case,
+  .staff-table tbody tr,
+  a {
+    transition: none;
+  }
+}

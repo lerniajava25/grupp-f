@@ -11,6 +11,14 @@ import { homeOf, SessionContext } from "./session";
 import type { Session } from "./session";
 import StaffPage from "./StaffPage";
 
+const TITLES: Record<string, string> = {
+  "/": "Ny felanmälan",
+  "/logga-in": "Logga in",
+  "/skapa-konto": "Skapa konto",
+  "/mina-arenden": "Mina ärenden",
+  "/personal": "Personal",
+};
+
 const EMPTY_REPORTER = { firstName: "", lastName: "", email: "", phone: "", address: "" };
 
 /**
@@ -50,6 +58,11 @@ export default function Root() {
     void loadCsrfToken().then(refresh);
     return () => window.removeEventListener("popstate", back);
   }, [refresh]);
+
+  // One title per page, so tabs, history and screen readers say where the user is.
+  useEffect(() => {
+    document.title = `${TITLES[path] ?? "Sidan finns inte"} – KommunFix`;
+  }, [path]);
 
   const navigate = useCallback((to: string, shown?: Notice) => {
     const moved = to !== window.location.pathname;

@@ -41,6 +41,8 @@ export default function ReporterFields({
           required
           maxLength={100}
           autoComplete="given-name"
+          autoCapitalize="words"
+          spellCheck={false}
         />
       </div>
 
@@ -56,6 +58,8 @@ export default function ReporterFields({
           required
           maxLength={100}
           autoComplete="family-name"
+          autoCapitalize="words"
+          spellCheck={false}
         />
       </div>
 
@@ -73,6 +77,8 @@ export default function ReporterFields({
           maxLength={254}
           autoComplete="email"
           inputMode="email"
+          autoCapitalize="none"
+          spellCheck={false}
         />
       </div>
 
@@ -88,6 +94,7 @@ export default function ReporterFields({
           onChange={change("phone")}
           maxLength={30}
           autoComplete="tel"
+          inputMode="tel"
         />
       </div>
 
