@@ -5,6 +5,8 @@
 const TIMESTAMP = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ?/;
 const ANSI = /\u001b\[[0-9;]*[A-Za-z]/g;
 const ECHOED_SCRIPT = /^\u001b\[36;1m/; // GitHub prints a step's script source in cyan
+// One test's result from node --test (spec or TAP) or Vitest. Its name may quote any message below.
+const TEST_RESULT = /^\s*(?:##\[\w+\])?\s*(?:[✔✖✓✗×﹣▶]\s|(?:not )?ok (?:\d+|-) |# Subtest: )/u;
 const MAX_DETAILS = 15;
 const MAX_LINE = 300;
 
@@ -34,8 +36,9 @@ export function cleanLog(raw) {
 export function parseJobLog(check, raw) {
   const lines = cleanLog(raw);
   const parsers = PARSERS[check] ?? Object.values(PARSERS).flat();
+  const output = lines.filter((l) => !TEST_RESULT.test(l));
   const findings = [];
-  for (const parse of parsers) findings.push(...parse(lines, check));
+  for (const parse of parsers) findings.push(...parse(output, check));
   if (findings.length > 0) return findings.map((f) => ({ details: [], ...f, check }));
   return [unknown(lines, check)];
 }
