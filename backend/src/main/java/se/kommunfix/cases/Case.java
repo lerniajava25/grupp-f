@@ -104,13 +104,21 @@ public class Case {
 
     /**
      * The owning account (column {@code owner_id}, migration V8): set for a case a logged-in
-     * citizen reports. A case has an owner or a key hash, never both; a case from before V8 has
-     * neither.
+     * citizen reports, or when a citizen claims an anonymous case ({@link #claimBy}). A case has an
+     * owner or a key hash, never both; a case from before V8 has neither.
      */
     private UUID ownerId;
 
     /** SHA-256 of the anonymous reporter's case key (column {@code key_hash}, migration V8). */
     private byte[] keyHash;
+
+    /**
+     * Why the last delivery failed (column {@code last_failure}, migration V11): a code, never
+     * text. Null if none has failed, and again once the case is sent or sent again by staff.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 32)
+    private FailureReason lastFailure;
 
     /** The history, oldest first. Saved together with the case (cascade). */
     @OneToMany(mappedBy = "reportedCase", cascade = CascadeType.ALL)
@@ -324,10 +332,38 @@ public class Case {
         this.keyHash = hash.clone();
     }
 
+    /**
+     * An anonymous case moves into an account (docs/api-cases.md, claim): the account becomes the
+     * owner and the key stops working, in any status. The caller has already checked the key.
+     *
+     * @throws CaseAlreadyOwnedException if the case has an owner (nothing changes)
+     * @throws CaseNotFoundException if the case has no key either (a case from before V10)
+     */
+    void claimBy(UUID owner) {
+        if (ownerId != null) {
+            throw new CaseAlreadyOwnedException();
+        }
+        if (keyHash == null) {
+            throw new CaseNotFoundException();
+        }
+        this.ownerId = owner;
+        this.keyHash = null;
+    }
+
     private void requireNoProofYet() {
         if (ownerId != null || keyHash != null) {
             throw new IllegalStateException("A case gets its owner or key once, at creation.");
         }
+    }
+
+    /** Why the last delivery failed; null if none has, or the case was sent (again). */
+    public FailureReason getLastFailure() {
+        return lastFailure;
+    }
+
+    /** The delivery records why an attempt failed, or why it gave up. */
+    void noteFailure(FailureReason reason) {
+        this.lastFailure = reason;
     }
 
     /** The history, oldest first. Read-only: events are only added by the methods below. */
@@ -349,6 +385,9 @@ public class Case {
         Instant at = now();
         status = next;
         events.add(new CaseEvent(this, next, at));
+        if (next == CaseStatus.SENT) {
+            lastFailure = null;
+        }
         if (next == CaseStatus.SUBMITTED) {
             nextAttemptAt = at;
         } else if (!isWaiting(next)) {
@@ -388,6 +427,7 @@ public class Case {
         }
         changeStatusTo(CaseStatus.SUBMITTED);
         attemptsStarted = 0;
+        lastFailure = null;
     }
 
     /**

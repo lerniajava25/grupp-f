@@ -3,12 +3,21 @@ import { LoginPage, RegisterPage } from "./AccountPages";
 import App from "./App";
 import { loadCsrfToken, logout as endSession, me } from "./auth";
 import type { Account } from "./auth";
+import type { Notice } from "./claim";
 import Icon from "./Icon";
 import { Link, Page } from "./Layout";
 import MyCasesPage from "./MyCasesPage";
 import { homeOf, SessionContext } from "./session";
 import type { Session } from "./session";
 import StaffPage from "./StaffPage";
+
+const TITLES: Record<string, string> = {
+  "/": "Ny felanmälan",
+  "/logga-in": "Logga in",
+  "/skapa-konto": "Skapa konto",
+  "/mina-arenden": "Mina ärenden",
+  "/personal": "Personal",
+};
 
 const EMPTY_REPORTER = { firstName: "", lastName: "", email: "", phone: "", address: "" };
 
@@ -23,6 +32,7 @@ export default function Root() {
   // /api/me arrives: a photo chosen while it loads must stay.
   const [formOf, setFormOf] = useState<Account | null | undefined>(undefined);
   const [form, setForm] = useState(0);
+  const [notice, setNotice] = useState<Notice | null>(null);
   if (account !== formOf) {
     setFormOf(account);
     if (formOf !== undefined && formOf?.email !== account?.email) setForm(form + 1);
@@ -40,14 +50,26 @@ export default function Root() {
   }, []);
 
   useEffect(() => {
-    const back = () => setPath(window.location.pathname);
+    const back = () => {
+      setNotice(null);
+      setPath(window.location.pathname);
+    };
     window.addEventListener("popstate", back);
     void loadCsrfToken().then(refresh);
     return () => window.removeEventListener("popstate", back);
   }, [refresh]);
 
-  const navigate = useCallback((to: string) => {
-    if (to !== window.location.pathname) window.history.pushState(null, "", to);
+  // One title per page, so tabs, history and screen readers say where the user is.
+  useEffect(() => {
+    document.title = `${TITLES[path] ?? "Sidan finns inte"} – KommunFix`;
+  }, [path]);
+
+  const navigate = useCallback((to: string, shown?: Notice) => {
+    const moved = to !== window.location.pathname;
+    if (moved) window.history.pushState(null, "", to);
+    // A notice belongs to the page it was given to: it goes away when the user moves on.
+    if (shown) setNotice(shown);
+    else if (moved) setNotice(null);
     setPath(to);
     window.scrollTo(0, 0);
   }, []);
@@ -63,8 +85,8 @@ export default function Root() {
   }, [navigate]);
 
   const session = useMemo<Session>(
-    () => ({ account, path, navigate, refresh, logout }),
-    [account, path, navigate, refresh, logout],
+    () => ({ account, path, navigate, notice, refresh, logout }),
+    [account, path, navigate, notice, refresh, logout],
   );
 
   return <SessionContext.Provider value={session}>{pageFor(path, account, navigate, form)}</SessionContext.Provider>;

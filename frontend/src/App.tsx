@@ -16,12 +16,14 @@ import { formatDateTime } from "./format";
 import Icon from "./Icon";
 import { Link, Page } from "./Layout";
 import { useSession } from "./session";
+import { rememberClaim } from "./claim";
 import { devicePosition } from "./geolocation";
 import PinMap from "./PinMap";
 import Receipt from "./Receipt";
 import ReporterFields from "./ReporterFields";
 import SendCase from "./SendCase";
 import "./App.css";
+import "./polish.css";
 
 // The display names of se.kommunfix.ai.Category in the backend.
 const CATEGORIES = [
@@ -297,15 +299,28 @@ function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter 
         <div className="layout layout--narrow">
           <Receipt initial={sent} />
           {session?.account === null && (
-            <section className="kf-card card account-offer">
-              <h2 className="kf-h2">Följ dina ärenden</h2>
+            <section className="kf-card card account-offer" aria-labelledby="account-offer">
+              <h2 className="kf-h2" id="account-offer">
+                Spara ärendet på ditt konto
+              </h2>
               <p className="kf-small kf-muted">
-                Ärendet kan bara öppnas i den här webbläsaren. Med ett konto ser du dina kommande
-                felanmälningar på alla enheter. Det är valfritt – ärendet är redan mottaget.
+                Just nu kan ärendet bara öppnas i den här webbläsaren. Skapa ett konto eller logga
+                in, så läggs ärendet till på ditt konto och du kan följa det på alla enheter. Det
+                är valfritt – ärendet är redan mottaget.
               </p>
-              <Link to="/skapa-konto" className="kf-btn kf-btn--secondary kf-btn--block">
+              <Link
+                to="/skapa-konto"
+                className="kf-btn kf-btn--secondary kf-btn--block"
+                onFollow={() => rememberClaim(sent.id)}
+              >
                 Skapa konto
               </Link>
+              <p className="kf-small account-offer__login">
+                Har du redan konto?{" "}
+                <Link to="/logga-in" onFollow={() => rememberClaim(sent.id)}>
+                  Logga in
+                </Link>
+              </p>
             </section>
           )}
           {session?.account?.role === "CITIZEN" && (
@@ -334,6 +349,11 @@ function App({ reporter: initialReporter = NO_REPORTER }: { reporter?: Reporter 
             <p className="kf-lead intro">
               Ta en bild på felet. Vi föreslår resten, och du kan ändra allt.
             </p>
+            {session?.account === null && (
+              <p className="kf-small kf-muted login-first">
+                <Link to="/logga-in">Logga in</Link> först, så sparas ärendet på ditt konto.
+              </p>
+            )}
           </div>
           <Steps progress={progress} />
         </div>

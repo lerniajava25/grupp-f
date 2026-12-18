@@ -17,6 +17,8 @@ export type NeedsAttentionCase = {
   attemptsStarted: number;
   lastEventAt: string;
   reason: "DELIVERY_GAVE_UP" | "NO_MUNICIPALITY";
+  /** A code for why the last delivery failed; missing or null for a case from before the codes. */
+  lastFailure?: string | null;
 };
 
 export const LOGIN_FAILED =
@@ -114,6 +116,15 @@ export async function myCases(): Promise<Case[]> {
   const { status, ok, body } = await call("/api/me/cases");
   if (!ok || !Array.isArray(body)) throw errorOf(status, ok ? {} : body);
   return body as Case[];
+}
+
+/** Moves the guest's case (its key is this browser's cookie) into the logged-in account. */
+export async function claimCase(id: string): Promise<void> {
+  const { status, ok, body } = await call(`/api/cases/${encodeURIComponent(id)}/claim`, {
+    method: "POST",
+  });
+  // 409: it is already in this account, which is what was asked for.
+  if (!ok && !(status === 409 && body.reason === "ALREADY_OWNED")) throw errorOf(status, body);
 }
 
 /** Every case that needs attention, oldest first (staff only). */

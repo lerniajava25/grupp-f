@@ -276,7 +276,24 @@ recipient when it is created with the same position and category.
 
 The logged-in citizen's own cases, newest first: an array of [case objects](#the-case-object).
 `401 Inte inloggad` without a login, `403 Åtkomst nekad` for staff. Cases reported anonymously,
-even by the same person, are not in it.
+even by the same person, are not in it until they are claimed (below).
+
+## `POST /api/cases/{id}/claim`
+
+Moves an anonymous case into the caller's account, in any status. Needs a logged-in **CITIZEN**
+(session and CSRF token) **and** the case's key cookie (the browser that reported the case sends it
+by itself). No body.
+
+| Status | `title` | When |
+|--------|---------|------|
+| 200 | – | The account is now the owner. The body is the [case object](#the-case-object). The key is cleared in the database and the answer expires the `KF_CASE_KEY` cookie (`Max-Age=0`); from now on only the account opens the case. |
+| 401 | `Inte inloggad` | Not logged in. |
+| 403 | `Åtkomst nekad` / `Säkerhetstoken saknas` | Staff, or the CSRF token is missing. |
+| 404 | `Ärendet finns inte` | Unknown id, wrong or missing key, or the case belongs to another account: all the same answer, so it never shows that a case exists. |
+| 409 | `Ärendet finns redan på ditt konto` | The case is already in the caller's account (`reason`: `ALREADY_OWNED`). |
+
+The key is compared in constant time (`CaseAccess`), the row is locked (two claims at once give one
+owner), and neither the key nor an email address is logged.
 
 ## `GET /api/staff/cases/needs-attention`
 
@@ -293,7 +310,8 @@ first, with only what staff need to decide (no description, position or image):
     "createdAt": "2026-12-06T10:00:00.123456Z",
     "attemptsStarted": 5,
     "lastEventAt": "2026-12-06T12:41:12.000412Z",
-    "reason": "DELIVERY_GAVE_UP"
+    "reason": "DELIVERY_GAVE_UP",
+    "lastFailure": "ATTEMPTS_EXHAUSTED"
   }
 ]
 ```
@@ -301,6 +319,20 @@ first, with only what staff need to decide (no description, position or image):
 `reason` is `DELIVERY_GAVE_UP` (every automatic attempt failed, or one failed permanently, for
 example a rejected address) or `NO_MUNICIPALITY` (no
 recipient; `municipality` is then `null`). `lastEventAt` is when the case last changed status.
+
+`lastFailure` is why the last delivery failed, as a code (column `cases.last_failure`, migration
+V11); the frontend shows it as "Senaste fel" in Swedish. `null` for a case that failed before V11.
+It is always one of these codes, never an address, a name or a mail server's reply, and it is
+cleared when the case is sent or sent again:
+
+| `lastFailure` | Meaning | Text in Personal |
+|---------------|---------|------------------|
+| `RECIPIENT_REJECTED` | The recipient's mail server refused the address (permanent). | Mottagaren avvisade adressen. |
+| `DELIVERY_REJECTED` | Another permanent refusal, e.g. of the message. | Mottagarens e-postserver avvisade meddelandet. |
+| `IMAGE_MISSING` | The case's image is not in storage (permanent). | Bilden saknas i lagringen. |
+| `ATTEMPTS_EXHAUSTED` | Every automatic attempt failed. | Alla automatiska försök misslyckades. |
+| `NO_MUNICIPALITY` | No municipality, so no recipient. | Ingen kommun hittades för platsen. |
+| `TEMPORARY_ERROR` | An attempt failed and another is booked (not seen in this list). | Tillfälligt fel hos mottagaren. |
 
 ## `POST /api/staff/cases/{id}/resend`
 

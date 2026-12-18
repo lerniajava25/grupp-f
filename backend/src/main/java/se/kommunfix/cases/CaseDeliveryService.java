@@ -52,11 +52,34 @@ public final class CaseDeliveryService {
 
     /** What one attempt gave. */
     private enum Outcome {
-        DELIVERED,
+        DELIVERED(null),
         /** Not delivered; another attempt may work (the normal retries). */
-        FAILED,
+        FAILED(FailureReason.TEMPORARY_ERROR),
         /** Not delivered, and retrying cannot help: the remaining attempts are skipped. */
-        FAILED_PERMANENTLY
+        FAILED_PERMANENTLY(FailureReason.DELIVERY_REJECTED),
+        /** Permanent: the recipient's mail server refused the address. */
+        RECIPIENT_REJECTED(FailureReason.RECIPIENT_REJECTED),
+        /** Permanent: the case's image is not in storage. */
+        IMAGE_MISSING(FailureReason.IMAGE_MISSING);
+
+        /** What the case stores about it ("Senaste fel"): a code, never the exception's text. */
+        private final FailureReason reason;
+
+        Outcome(FailureReason reason) {
+            this.reason = reason;
+        }
+
+        boolean permanent() {
+            return this != DELIVERED && this != FAILED;
+        }
+
+        static Outcome of(PermanentDeliveryFailureException e) {
+            return switch (e.failure()) {
+                case RECIPIENT_REJECTED -> RECIPIENT_REJECTED;
+                case IMAGE_MISSING -> IMAGE_MISSING;
+                case OTHER -> FAILED_PERMANENTLY;
+            };
+        }
     }
 
     private final CaseRepository repository;
@@ -127,13 +150,13 @@ public final class CaseDeliveryService {
             if (due.getMunicipality() == null) {
                 // No recipient (a case from before migration V6 outside every municipality).
                 // Retrying cannot help: a person has to look at it.
-                giveUp(due, "it has no municipality to send it to");
+                giveUp(due, FailureReason.NO_MUNICIPALITY, "it has no municipality to send it to");
                 continue;
             }
             if (due.getAttemptsStarted() >= policy.maxAttempts()) {
                 // Every attempt started but none reported back: sending this case keeps crashing
                 // the backend. A person has to look at it.
-                giveUp(due, GAVE_UP);
+                giveUp(due, FailureReason.ATTEMPTS_EXHAUSTED, GAVE_UP);
                 continue;
             }
             due.startAttempt(now.plus(properties.lease()));
@@ -170,7 +193,7 @@ public final class CaseDeliveryService {
                     "Delivery of case {} failed permanently ({})",
                     claim.caseId(),
                     e.getClass().getSimpleName());
-            return Outcome.FAILED_PERMANENTLY;
+            return Outcome.of(e);
         } catch (RuntimeException e) {
             log.warn(
                     "Delivery of case {} failed ({})",
@@ -197,23 +220,28 @@ public final class CaseDeliveryService {
             reported.changeStatusTo(CaseStatus.SENT);
             return;
         }
-        if (outcome == Outcome.FAILED_PERMANENTLY) {
+        if (outcome.permanent()) {
             // The attempt still shows in the history (DELIVERY_FAILED) before the case gives up.
             reported.recordFailedDelivery();
-            giveUp(reported, PERMANENT);
+            giveUp(reported, outcome.reason, PERMANENT);
             return;
         }
         Optional<Instant> next = policy.nextAttemptAt(claim.attempt(), clock.instant());
         if (next.isPresent()) {
             reported.recordFailedAttempt(next.get());
+            reported.noteFailure(outcome.reason);
         } else {
             reported.recordFailedDelivery();
-            giveUp(reported, GAVE_UP);
+            giveUp(reported, FailureReason.ATTEMPTS_EXHAUSTED, GAVE_UP);
         }
     }
 
-    /** The one ERROR line monitoring can alert on: the case id and a fixed reason, no content. */
-    private static void giveUp(Case reported, String reason) {
+    /**
+     * The one ERROR line monitoring can alert on: the case id and a fixed reason, no content. The
+     * case keeps the reason as a code for the staff list.
+     */
+    private static void giveUp(Case reported, FailureReason code, String reason) {
+        reported.noteFailure(code);
         reported.changeStatusTo(CaseStatus.NEEDS_ATTENTION);
         log.error("Case {} needs attention: {}", reported.getId(), reason);
     }

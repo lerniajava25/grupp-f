@@ -19,6 +19,20 @@ const reasonText = (found: NeedsAttentionCase) =>
     ? "Ärendet saknar kommun."
     : `Leveransen misslyckades efter ${found.attemptsStarted} försök.`;
 
+// "Senaste fel": the backend's reason codes (FailureReason, docs/api-cases.md) in Swedish.
+const FAILURE_TEXTS: Record<string, string> = {
+  RECIPIENT_REJECTED: "Mottagaren avvisade adressen.",
+  DELIVERY_REJECTED: "Mottagarens e-postserver avvisade meddelandet.",
+  IMAGE_MISSING: "Bilden saknas i lagringen.",
+  ATTEMPTS_EXHAUSTED: "Alla automatiska försök misslyckades.",
+  NO_MUNICIPALITY: "Ingen kommun hittades för platsen.",
+  TEMPORARY_ERROR: "Tillfälligt fel hos mottagaren.",
+};
+
+/** The last failure in words; null for a case without a code. The code itself is never shown. */
+const failureText = (found: NeedsAttentionCase) =>
+  found.lastFailure ? (FAILURE_TEXTS[found.lastFailure] ?? "Okänt fel.") : null;
+
 /** The 409 of "Skicka igen" in words; anything else as the backend's Swedish title. */
 function resendError(error: unknown): string {
   if (error instanceof AuthError) {
@@ -112,7 +126,7 @@ export default function StaffPage() {
 
         <div aria-live="polite">
           {sent && (
-            <div className="kf-alert kf-alert--success" role="status">
+            <div className="kf-alert kf-alert--success notice" role="status">
               <Icon name="check" />
               <p>
                 <span className="kf-alert__title">Skickas igen</span>
@@ -127,6 +141,16 @@ export default function StaffPage() {
             <span className="kf-spinner" aria-hidden="true" />
             Laddar ärenden…
           </p>
+        )}
+        {load.step === "loading" && (
+          <div className="kf-card skeleton-table" aria-hidden="true">
+            {[0, 1, 2].map((row) => (
+              <div key={row} className="skeleton-table__row">
+                <span className="kf-skeleton skeleton-line skeleton-line--title" />
+                <span className="kf-skeleton skeleton-line" />
+              </div>
+            ))}
+          </div>
         )}
 
         {load.step === "failed" && (
@@ -182,8 +206,15 @@ export default function StaffPage() {
                         <Icon name="person" size={18} />
                         <span>{reasonText(found)}</span>
                       </span>
+                      {failureText(found) && (
+                        <p className="kf-small staff-table__failure">
+                          <span className="kf-xs kf-muted staff-table__failure-label">Senaste fel</span>
+                          {failureText(found)}
+                        </p>
+                      )}
                     </td>
-                    <td className="staff-table__action">
+                    <td className="staff-table__cell-action">
+                      <div className="staff-table__action">
                       <button
                         type="button"
                         className={`kf-btn kf-btn--secondary kf-btn--sm${
@@ -203,6 +234,7 @@ export default function StaffPage() {
                           <span>{errors[found.id]}</span>
                         </p>
                       )}
+                      </div>
                     </td>
                   </tr>
                 ))}

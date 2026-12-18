@@ -99,6 +99,7 @@ Staff do not open cases through the reporter's endpoints (D9); they use `/api/st
 | `POST /api/images/analyze`, `POST /api/municipalities/lookup`, `POST /api/cases` | anyone |
 | `GET /api/images/{objectKey}`, `POST /api/images/{objectKey}/suggestion` | anyone (gap, section 3) |
 | `GET /api/cases/{id}`, `/events`, `POST /submit` | the case key holder or the owning citizen; otherwise `404` |
+| `POST /api/cases/{id}/claim` | CITIZEN who also holds the case key; without the key `404` |
 | `GET /api/auth/csrf`, `POST /api/auth/register`, `/login`, `/logout` | anyone (CSRF token required) |
 | `GET /api/me` | logged in |
 | `GET /api/me/cases` | CITIZEN |

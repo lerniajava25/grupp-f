@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { Account } from "./auth";
+import type { Notice } from "./claim";
 
 /**
  * Who is logged in and where the page is. `account` is undefined while /api/me is being asked,
@@ -9,7 +10,9 @@ import type { Account } from "./auth";
 export type Session = {
   account: Account | null | undefined;
   path: string;
-  navigate: (path: string) => void;
+  /** Goes to a page; `notice` is a message that page shows once (gone at the next navigation). */
+  navigate: (path: string, notice?: Notice) => void;
+  notice: Notice | null;
   /** Asks /api/me again, e.g. after login; returns who is logged in now. */
   refresh: () => Promise<Account | null>;
   logout: () => Promise<void>;

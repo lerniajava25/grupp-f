@@ -50,6 +50,7 @@ class SecurityAccessTest {
                     POST, /api/cases/{case}/submit,               404,  404,  404,  403,  404
                     POST, /api/cases/{case}/verification,         404,  404,  404,  403,  404
                     POST, /api/cases/{case}/verification/confirm, 400,  400,  400,  403,  400
+                    POST, /api/cases/{case}/claim,                401,  404,  403,  403,  401
                     POST, /api/recipients/lookup,                 pass, pass, pass, 403,  pass
                     GET,  /swagger-ui.html,                       404,  404,  404,  404,  404
                     GET,  /test-only/anything,                    404,  404,  404,  404,  404

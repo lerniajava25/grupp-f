@@ -93,6 +93,8 @@ services:
       # The first staff account (README "Staff account and cookies"); both empty: none.
       KOMMUNFIX_STAFF_EMAIL: ${KOMMUNFIX_STAFF_EMAIL:-}
       KOMMUNFIX_STAFF_PASSWORD: ${KOMMUNFIX_STAFF_PASSWORD:-}
+      # Four made-up cases for the staff page at startup (docs/demo.md); off unless set to true.
+      KOMMUNFIX_DEMO_CASES: ${KOMMUNFIX_DEMO_CASES:-false}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     depends_on:
